@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lakuen System Monitor
+GenericName=System Monitor
+GenericName[de]=Systemmonitor
+Comment=Control centre for SteamOS: CPU, GPU, RAM, drives, network, programs
+Comment[de]=Kontrollzentrum für SteamOS: CPU, GPU, RAM, Laufwerke, Netzwerk, Programme
+Exec=lakuen-system-monitor
+Icon=lakuen-system-monitor
+Terminal=false
+Categories=System;Monitor;

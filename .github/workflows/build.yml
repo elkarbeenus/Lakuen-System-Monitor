@@ -1,0 +1,77 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['docs/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  appimage:
+    runs-on: ubuntu-22.04
+    env:
+      NAME: Lakuen-System-Monitor-x86_64.AppImage
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version must match the tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: grep -q "VERSION ${GITHUB_REF_NAME#v} " CMakeLists.txt
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          cache: true
+      - name: System libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq ninja-build librsvg2-bin fonts-noto-core desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev
+      - name: Compile
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: AppImage
+        run: |
+          for f in linuxdeploy/linuxdeploy linuxdeploy/linuxdeploy-plugin-qt; do
+            curl -fsSLO "https://github.com/$f/releases/download/continuous/${f#*/}-x86_64.AppImage"; done
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage appimagetool
+          rsvg-convert -w 256 -h 256 packaging/icon.svg -o lakuen-system-monitor.png
+          export EXTRA_PLATFORM_PLUGINS="libqwayland-generic.so;libqxcb.so;libqoffscreen.so" EXTRA_QT_PLUGINS="svg;wayland-shell-integration;wayland-decoration-client"
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir -e build/lakuen-system-monitor -d packaging/lakuen-system-monitor.desktop -i lakuen-system-monitor.png --plugin qt
+          find AppDir/usr/plugins | sort
+          desktop-file-validate packaging/lakuen-system-monitor.desktop
+          ARCH=x86_64 ./appimagetool AppDir "$NAME"
+          sha256sum "$NAME" > "$NAME.sha256"
+          ls -l "$NAME"
+      - name: Try the finished AppImage
+        run: |
+          "./$NAME" --version
+          "./$NAME" --dump
+          "./$NAME" --check-update || true
+          "./$NAME" --demo --lang en --screenshots shots/en
+          "./$NAME" --demo --lang de --screenshots shots/de
+          "./$NAME" --lang en --screenshots shots/ci
+          ls shots/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: Lakuen-System-Monitor-x86_64.AppImage*
+          compression-level: 0
+          retention-days: 7
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" "$NAME" "$NAME.sha256" --title "Lakuen System Monitor ${GITHUB_REF_NAME#v}" --notes-file notes.md

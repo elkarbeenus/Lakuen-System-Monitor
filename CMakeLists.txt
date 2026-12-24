@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.21)
+project(LakuenSystemMonitor VERSION 1.0.0 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network Svg)
+qt_standard_project_setup()
+
+add_library(lsmcore STATIC src/i18n.cpp src/sampler.cpp src/sampler.h src/history.cpp src/demo.cpp src/recorder.cpp src/updater.cpp src/updater.h)
+target_include_directories(lsmcore PUBLIC src)
+target_link_libraries(lsmcore PUBLIC Qt6::Core Qt6::Network)
+target_compile_options(lsmcore PRIVATE -Wall -Wextra)
+
+qt_add_executable(lakuen-system-monitor src/main.cpp src/mainwindow.cpp src/mainwindow.h src/pages.cpp src/control.cpp src/control.h src/widgets.cpp src/widgets.h)
+target_compile_definitions(lakuen-system-monitor PRIVATE LSM_VERSION="${PROJECT_VERSION}")
+target_compile_options(lakuen-system-monitor PRIVATE -Wall -Wextra)
+target_link_libraries(lakuen-system-monitor PRIVATE lsmcore Qt6::Gui Qt6::Widgets Qt6::Svg)
+qt_add_resources(lakuen-system-monitor res PREFIX "/" BASE packaging FILES packaging/icon.svg packaging/check.svg)
+
+enable_testing()
+qt_add_executable(selftest tests/selftest.cpp)
+target_link_libraries(selftest PRIVATE lsmcore)
+add_test(NAME selftest COMMAND selftest)
+
+install(TARGETS lakuen-system-monitor RUNTIME DESTINATION bin)
