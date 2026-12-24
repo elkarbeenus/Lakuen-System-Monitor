@@ -20,7 +20,7 @@ QMainWindow, QDialog, QMessageBox, #root { background: #101216; }
 #h2 { font-size: 14px; font-weight: 600; }
 #dim { color: #a0a6b1; }
 #card { background: #1a1d23; border-radius: 10px; }
-#nav { text-align: left; padding: 8px 12px; border: none; border-radius: 7px; color: #c3c8d1; }
+#nav { background: transparent; text-align: left; padding: 8px 12px; border: none; border-radius: 7px; color: #c3c8d1; }
 #nav:hover { background: #1e2128; }
 #nav:checked { background: #272c37; color: #ffffff; font-weight: 600; }
 QPushButton { background: #2a2f39; border: 1px solid #383e4a; border-radius: 6px; padding: 6px 14px; }
@@ -30,12 +30,15 @@ QPushButton:disabled, QComboBox:disabled, QSpinBox:disabled { color: #6c7380; ba
 #primary { background: #2370cd; border-color: #2370cd; font-weight: 600; }
 #primary:hover { background: #257de0; }
 #danger { background: #7d2526; border-color: #a83132; }
+#danger:disabled { background: #2a1d20; border-color: #3d2628; color: #7d6668; }
 #banner { background: #18324f; border-radius: 8px; }
 QLineEdit, QComboBox, QSpinBox { background: #14161b; border: 1px solid #383e4a; border-radius: 6px; padding: 5px 9px; min-height: 18px; }
 QComboBox QAbstractItemView { background: #1a1d23; selection-background-color: #2370cd; border: 1px solid #383e4a; }
+QComboBox::drop-down { border: none; width: 24px; } QComboBox::down-arrow { image: url(:/down.svg); width: 12px; height: 12px; }
+QSpinBox::up-button, QSpinBox::down-button { border: none; width: 20px; background: transparent; } QSpinBox::up-arrow { image: url(:/up.svg); width: 10px; height: 10px; } QSpinBox::down-arrow { image: url(:/down.svg); width: 10px; height: 10px; }
 QTableView, QTableWidget { background: #1a1d23; alternate-background-color: #1d2027; border: none; border-radius: 10px; selection-background-color: #23446b; gridline-color: transparent; }
 QHeaderView { background: #1a1d23; }
-QHeaderView::section { background: #1a1d23; color: #a0a6b1; border: none; border-bottom: 1px solid #2c313b; padding: 7px 8px; font-weight: 600; }
+QHeaderView::section { background: #1a1d23; color: #a0a6b1; border: none; border-bottom: 1px solid #2c313b; padding: 7px 3px; font-weight: 600; }
 QTableView::item { padding: 3px 8px; }
 QScrollArea { border: none; }
 QScrollBar:vertical { width: 10px; background: transparent; } QScrollBar:horizontal { height: 10px; background: transparent; }
@@ -164,6 +167,7 @@ void Graph::paintEvent(QPaintEvent *)
         for (const Line &l : m_lines)
             if (const auto *v = m_h->series(l.key))
                 for (int i = v->size() - 1; i >= 0 && m_h->times()[i] >= from; i--) if (ok((*v)[i])) max = std::max(max, double((*v)[i]));
+        if (m_fmt == &rate) max = std::max(max, 9e4);     // an idle drive still needs a readable axis
         max = niceMax(max * 1.05);
     }
     p.setFont(sized(font(), 11));
@@ -276,7 +280,7 @@ int CoreGrid::columns(int w) const
     while (c > 1 && n % c) c--;                           // full rows only
     return c;
 }
-int CoreGrid::heightForWidth(int w) const { const int c = columns(w); return m_c.isEmpty() ? 70 : int((m_c.size() + c - 1) / c) * 76 - 8; }
+int CoreGrid::heightForWidth(int w) const { const int c = columns(w); return m_c.isEmpty() ? 70 : int((m_c.size() + c - 1) / c) * 88 - 8; }
 void CoreGrid::paintEvent(QPaintEvent *)
 {
     if (m_c.isEmpty()) return;
@@ -287,9 +291,9 @@ void CoreGrid::paintEvent(QPaintEvent *)
     QHash<int, int> cnt;
     for (int i = 0; i < m_c.size(); i++) {
         const Core &k = m_c[i];
-        const QRectF r(i % c * (w + 8), i / c * 76, w, 68);
+        const QRectF r(i % c * (w + 8), i / c * 88, w, 80);
         p.setPen(Qt::NoPen); p.setBrush(theme::raised); p.drawRoundedRect(r, 7, 7);
-        const QRectF g = r.adjusted(0, 24, 0, 0);
+        const QRectF g = r.adjusted(0, 42, 0, 0);
         p.save(); QPainterPath cl; cl.addRoundedRect(r, 7, 7); p.setClipPath(cl);
         drawCurve(p, curve(m_h, QString("cpu.core%1").arg(i), g, 100, 60), g, theme::blue, true, 1.5);
         p.restore();

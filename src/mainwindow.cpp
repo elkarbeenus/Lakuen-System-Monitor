@@ -54,7 +54,7 @@ MainWindow::MainWindow(bool demo) : m_cfg("Lakuen", "SystemMonitor"), m_demo(dem
     add("system", "System", "info", makeSystem(st));
     m_navBox->addStretch();
     add("settings", L("Settings", "Einstellungen"), "settings", makeSettings(st));
-    show("home");
+    show("home"); m_nav->buttons().first()->setFocus();
 
     if (!demo && QSystemTrayIcon::isSystemTrayAvailable()) {
         m_tray = new QSystemTrayIcon(QIcon(":/icon.svg"), this);

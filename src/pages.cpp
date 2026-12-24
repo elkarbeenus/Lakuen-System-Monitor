@@ -585,7 +585,7 @@ private:
         return {{L("System", "System"), demo ? "SteamOS (Demo)" : QSysInfo::prettyProductName() + (QSysInfo::prettyProductName().contains(ver) ? "" : " " + ver)}, {"Kernel", demo ? "Demo" : QSysInfo::kernelVersion()},
                 {L("Mainboard", "Mainboard"), demo ? "Demo" : readText(d + "board_vendor") + " " + readText(d + "board_name")}, {"BIOS", demo ? "Demo" : readText(d + "bios_version") + " (" + readText(d + "bios_date") + ")"},
                 {L("Processor", "Prozessor"), s.cpu.model}, {L("Graphics card", "Grafikkarte"), g ? g->name : QString()}, {L("Memory", "Arbeitsspeicher"), bytes(s.mem.total)}, {"Mesa", mesa},
-                {L("Session", "Sitzung"), qEnvironmentVariable("XDG_CURRENT_DESKTOP") + " " + qEnvironmentVariable("XDG_SESSION_TYPE")}, {L("Screens", "Bildschirme"), demo ? "1920 × 1080, 60 Hz" : scr.join("; ")}};
+                {L("Session", "Sitzung"), demo ? QString("KDE wayland") : qEnvironmentVariable("XDG_CURRENT_DESKTOP") + " " + qEnvironmentVariable("XDG_SESSION_TYPE")}, {L("Screens", "Bildschirme"), demo ? "1920 × 1080, 60 Hz" : scr.join("; ")}};
     }
     QString report() const
     {

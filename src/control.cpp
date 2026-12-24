@@ -24,7 +24,7 @@ ControlPage::ControlPage()
     m_capRow = new QWidget;
     auto *h = new QHBoxLayout(m_capRow); h->setContentsMargins(0, 0, 0, 0); h->setSpacing(12);
     auto *lab = new QLabel(L("Power limit", "Powerlimit")); lab->setFixedWidth(190);
-    m_cap = new QSlider(Qt::Horizontal); m_capText = new QLabel; m_capText->setFixedWidth(60); m_capNow = new QLabel; m_capNow->setObjectName("dim"); m_capNow->setFixedWidth(170);
+    m_cap = new QSlider(Qt::Horizontal); m_capText = new QLabel; m_capText->setFixedWidth(60); m_capNow = new QLabel; m_capNow->setObjectName("dim"); m_capNow->setMinimumWidth(210); m_cap->setMinimumHeight(26);
     m_capApply = new QPushButton(L("Apply", "Übernehmen"));
     h->addWidget(lab); h->addWidget(m_cap, 1); h->addWidget(m_capText); h->addWidget(m_capNow); h->addWidget(m_capApply);
     gpu->box->addWidget(m_capRow);

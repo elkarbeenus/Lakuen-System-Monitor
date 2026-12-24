@@ -17,7 +17,7 @@ qt_add_executable(lakuen-system-monitor src/main.cpp src/mainwindow.cpp src/main
 target_compile_definitions(lakuen-system-monitor PRIVATE LSM_VERSION="${PROJECT_VERSION}")
 target_compile_options(lakuen-system-monitor PRIVATE -Wall -Wextra)
 target_link_libraries(lakuen-system-monitor PRIVATE lsmcore Qt6::Gui Qt6::Widgets Qt6::Svg)
-qt_add_resources(lakuen-system-monitor res PREFIX "/" BASE packaging FILES packaging/icon.svg packaging/check.svg)
+qt_add_resources(lakuen-system-monitor res PREFIX "/" BASE packaging FILES packaging/icon.svg packaging/check.svg packaging/down.svg packaging/up.svg)
 
 enable_testing()
 qt_add_executable(selftest tests/selftest.cpp)
