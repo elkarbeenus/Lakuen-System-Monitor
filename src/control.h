@@ -13,7 +13,7 @@ public:
     ControlPage();
     void update(const Snapshot &s);
 private:
-    struct Row { QComboBox *box; QPushButton *apply; QLabel *now; QString initial, current; };
+    struct Row { QComboBox *box; QPushButton *apply; QLabel *now; QString initial, help; };
     Row addRow(Card *card, const QString &label, const QString &help, std::function<void(const QString &)> apply);
     void fill(Row &r, const QStringList &values, const QString &current);
     void run(const QString &program, const QStringList &args, const QString &what);

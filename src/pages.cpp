@@ -458,7 +458,8 @@ static QTableWidget *table(const QStringList &head)
 {
     auto *t = new QTableWidget(0, int(head.size())); t->setHorizontalHeaderLabels(head); t->verticalHeader()->hide(); t->setShowGrid(false); t->setAlternatingRowColors(true);
     t->setEditTriggers(QAbstractItemView::NoEditTriggers); t->setSelectionMode(QAbstractItemView::NoSelection); t->setFocusPolicy(Qt::NoFocus); t->verticalHeader()->setDefaultSectionSize(28); t->setMinimumHeight(260);
-    t->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    t->setWordWrap(false); t->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed); t->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    for (int i = 1; i < head.size(); i++) t->setColumnWidth(i, 135);
     for (int i = 0; i < head.size(); i++) t->horizontalHeaderItem(i)->setTextAlignment((i ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter);
     return t;
 }

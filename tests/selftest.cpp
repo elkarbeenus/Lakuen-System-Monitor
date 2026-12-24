@@ -1,8 +1,10 @@
 // Small checks for the parts that would do harm silently if wrong.
 #include "history.h"
+#include "recorder.h"
 #include "sampler.h"
 #include "updater.h"
 #include <QCoreApplication>
+#include <QStandardPaths>
 #include <QThread>
 #include <cstdio>
 static int bad = 0;
@@ -37,6 +39,18 @@ int main(int c, char **v)
     Proc a; a.name = "x"; a.cpu = 1; a.key = 5; Proc b = a; b.key = 6; b.gpu = 3;
     const auto g = groupByName({a, b});
     CHECK(g.size() == 1 && g[0].count == 2 && g[0].cpu == 2 && g[0].gpu == 3);
+
+    QStandardPaths::setTestModeEnabled(true);
+    Recorder rec;
+    CHECK(rec.start(s));
+    s.ms += 1000; rec.add(s, "a \"quoted\", name"); s.ms += 1000; rec.add(s, "b"); rec.stop();
+    CHECK(!rec.active() && rec.seconds() == 2 && rec.stats().value("cpu.usage").n == 2);
+    QFile csv(rec.path());
+    CHECK(csv.open(QIODevice::ReadOnly));
+    const auto lines = csv.readAll().trimmed().split('\n');
+    CHECK(lines.size() == 3 && lines[0].startsWith("time,top_gpu_program,") && lines[1].contains("\"a \"\"quoted\"\", name\""));
+    CHECK(lines[0].count(',') == lines[2].count(','));
+    csv.close(); csv.remove();
 
     Reader r; r.sample(true); QThread::msleep(300); const Snapshot x = r.sample(true);   // the machine this runs on
     CHECK(x.cpu.usage >= 0 && x.cpu.usage <= 100);

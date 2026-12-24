@@ -66,7 +66,7 @@ ControlPage::Row ControlPage::addRow(Card *card, const QString &label, const QSt
     auto *h = new QHBoxLayout; h->setSpacing(12);
     auto *l = new QLabel(label); l->setFixedWidth(190);
     Row r; r.box = new QComboBox; r.box->setMinimumWidth(190); r.box->setAccessibleName(label);
-    r.now = new QLabel(help); r.now->setObjectName("dim"); r.now->setWordWrap(true);
+    r.help = help; r.now = new QLabel(help); r.now->setObjectName("dim"); r.now->setWordWrap(true);
     r.apply = new QPushButton(L("Apply", "Übernehmen"));
     h->addWidget(l); h->addWidget(r.box); h->addWidget(r.now, 1); h->addWidget(r.apply);
     card->box->addLayout(h);
@@ -77,7 +77,7 @@ void ControlPage::fill(Row &r, const QStringList &values, const QString &current
 {
     r.box->clear(); r.box->addItems(values); r.box->setCurrentText(current); r.initial = current;
     r.box->setEnabled(!values.isEmpty()); r.apply->setEnabled(!values.isEmpty());
-    if (values.isEmpty()) r.now->setText(L("Not available on this device.", "Auf diesem Gerät nicht verfügbar."));
+    r.now->setText(values.isEmpty() ? L("Not available on this device.", "Auf diesem Gerät nicht verfügbar.") : r.help);
 }
 
 void ControlPage::update(const Snapshot &s)

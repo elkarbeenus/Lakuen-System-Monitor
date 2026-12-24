@@ -9,6 +9,7 @@
 #include <QLocalSocket>
 #include <QTextStream>
 #include <QTimer>
+#include <sys/prctl.h>
 #include <unistd.h>
 
 static QTextStream &out() { static QTextStream s(stdout); return s; }
@@ -62,6 +63,7 @@ int main(int argc, char **argv)
         if (l.isEmpty()) l = QLocale::system().name();
         g_german = l.startsWith("de");
     };
+    prctl(PR_SET_NAME, "lakuen-monitor");                // otherwise it is listed as "AppRun"
     QCoreApplication::setApplicationName("lakuen-system-monitor");
     QCoreApplication::setApplicationVersion(LSM_VERSION);
 

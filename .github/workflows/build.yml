@@ -28,7 +28,7 @@ jobs:
       - name: System libraries
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq ninja-build ccache librsvg2-bin fonts-noto-core desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev
+          sudo apt-get install -yq ninja-build ccache librsvg2-bin fonts-noto-core weston xvfb desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ccache
@@ -64,6 +64,16 @@ jobs:
           "./$NAME" --lang en --screenshots shots/ci & c=$!
           wait $a; wait $b; wait $c
           ls shots/*
+      - name: Open the real window on Wayland and X11
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d); chmod 700 $XDG_RUNTIME_DIR
+          weston --backend=headless-backend.so --socket=wl-test --idle-time=0 > weston.log 2>&1 &
+          for i in $(seq 20); do [ -S $XDG_RUNTIME_DIR/wl-test ] && break; sleep 0.5; done
+          # each must still be running when the time is up (exit code 124)
+          run() { local rc=0; timeout 12 "$@" || rc=$?; echo "exit $rc: $*"; [ $rc = 124 ]; }
+          (unset DISPLAY; XDG_CONFIG_HOME=/tmp/a WAYLAND_DISPLAY=wl-test QT_QPA_PLATFORM=wayland run "./$NAME") & a=$!
+          (export TMPDIR=$(mktemp -d); XDG_CONFIG_HOME=/tmp/b QT_QPA_PLATFORM=xcb run xvfb-run -a "./$NAME") & b=$!
+          wait $a; wait $b
       - uses: actions/upload-artifact@v4
         if: always()
         with:
