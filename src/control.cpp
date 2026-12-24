@@ -1,5 +1,6 @@
 #include "control.h"
 #include <QApplication>
+#include <QFile>
 #include <QHBoxLayout>
 #include <QStandardPaths>
 

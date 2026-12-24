@@ -28,16 +28,23 @@ jobs:
       - name: System libraries
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq ninja-build librsvg2-bin fonts-noto-core desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev
+          sudo apt-get install -yq ninja-build ccache librsvg2-bin fonts-noto-core desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ github.sha }}
+          restore-keys: ccache-
       - name: Compile
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && cmake --build build -- -k 0
       - name: Test
         run: ctest --test-dir build --output-on-failure
       - name: AppImage
         run: |
-          for f in linuxdeploy/linuxdeploy linuxdeploy/linuxdeploy-plugin-qt; do
-            curl -fsSLO "https://github.com/$f/releases/download/continuous/${f#*/}-x86_64.AppImage"; done
-          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          G=https://github.com
+          curl -fsSL --parallel \
+            -o linuxdeploy-x86_64.AppImage $G/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
+            -o linuxdeploy-plugin-qt-x86_64.AppImage $G/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage \
+            -o appimagetool $G/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x linuxdeploy*.AppImage appimagetool
           rsvg-convert -w 256 -h 256 packaging/icon.svg -o lakuen-system-monitor.png
           export EXTRA_PLATFORM_PLUGINS="libqwayland-generic.so;libqxcb.so;libqoffscreen.so" EXTRA_QT_PLUGINS="svg;wayland-shell-integration;wayland-decoration-client"
@@ -52,9 +59,10 @@ jobs:
           "./$NAME" --version
           "./$NAME" --dump
           "./$NAME" --check-update || true
-          "./$NAME" --demo --lang en --screenshots shots/en
-          "./$NAME" --demo --lang de --screenshots shots/de
-          "./$NAME" --lang en --screenshots shots/ci
+          "./$NAME" --demo --lang en --screenshots shots/en & a=$!
+          "./$NAME" --demo --lang de --screenshots shots/de & b=$!
+          "./$NAME" --lang en --screenshots shots/ci & c=$!
+          wait $a; wait $b; wait $c
           ls shots/*
       - uses: actions/upload-artifact@v4
         if: always()
