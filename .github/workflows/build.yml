@@ -28,7 +28,7 @@ jobs:
       - name: System libraries
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq ninja-build ccache librsvg2-bin fonts-noto-core weston xvfb desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev
+          sudo apt-get install -yq ninja-build ccache patchelf librsvg2-bin fonts-noto-core weston xvfb desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ccache
@@ -64,6 +64,18 @@ jobs:
           "./$NAME" --lang en --screenshots shots/ci & c=$!
           wait $a; wait $b; wait $c
           ls shots/*
+      - name: Update from an old version to the published one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          want=$(gh release view --json tagName -q .tagName | sed s/^v//)
+          cmake -B build -DLSM_VERSION=0.0.1 && cmake --build build --target lakuen-system-monitor
+          cp -a AppDir OldDir && cp build/lakuen-system-monitor OldDir/usr/bin/ && patchelf --set-rpath '$ORIGIN/../lib' OldDir/usr/bin/lakuen-system-monitor
+          mkdir old && ARCH=x86_64 ./appimagetool OldDir old/m.AppImage > /dev/null 2>&1
+          [ "$(old/m.AppImage --version)" = 0.0.1 ]
+          old/m.AppImage --update --lang en
+          [ "$(old/m.AppImage --version)" = "$want" ] && [ "$(old/m.AppImage.previous --version)" = 0.0.1 ] && [ ! -e old/m.AppImage.part ]
+          echo "updated 0.0.1 -> $want"
       - name: Open the real window on Wayland and X11
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d); chmod 700 $XDG_RUNTIME_DIR

@@ -5,11 +5,13 @@
 **English**
 - The CPU scheduler no longer says "not available" when it can be changed
 - Long sensor names are shown in full
+- Update check without the hourly limit of the GitHub API (important behind a VPN)
 - Pictures in the README
 
 **Deutsch**
 - Beim CPU-Scheduler steht nicht mehr „nicht verfügbar“, wenn er umgestellt werden kann
 - Lange Sensornamen sind ganz zu lesen
+- Update-Prüfung ohne das Stundenlimit der GitHub-Schnittstelle (wichtig hinter einem VPN)
 - Bilder in der README
 
 ## 1.0.0

@@ -2,14 +2,12 @@
 #include "i18n.h"
 #include <QCoreApplication>
 #include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QNetworkReply>
 #include <QRegularExpression>
 #include <QVersionNumber>
 
 static const char *kRepo = "elkarbeenus/Lakuen-System-Monitor";
+static const char *kFile = "Lakuen-System-Monitor-x86_64.AppImage";
 static const char *kOld = ".previous";
 
 Updater::Updater(QObject *parent) : QObject(parent) {}
@@ -31,6 +29,11 @@ bool Updater::isNewer(const QString &tag, const QString &current)
 {
     auto v = [](QString s) { if (s.startsWith('v')) s.remove(0, 1); return QVersionNumber::fromString(s).normalized(); };
     return !v(tag).isNull() && v(tag) > v(current);
+}
+QString Updater::tagFrom(const QString &path)
+{
+    static const QRegularExpression re("/releases/tag/(v?\\d+(?:\\.\\d+)*)$");
+    return re.match(path).captured(1);
 }
 QString Updater::shaFor(const QByteArray &sum)
 {
@@ -56,26 +59,23 @@ void Updater::check(bool install)
     if (m_state == Checking || m_state == Downloading || m_state == Ready) return;
     m_install = install;
     set(Checking, L("Looking for updates …", "Suche nach Updates …"));
-    auto *r = get(QUrl(QString("https://api.github.com/repos/%1/releases/latest").arg(kRepo)));
+    // The "latest" page forwards to the newest tag. Unlike the GitHub API it has no hourly limit per address,
+    // which matters behind a VPN where many people share one.
+    QNetworkRequest q{QUrl(releasesUrl())};
+    q.setHeader(QNetworkRequest::UserAgentHeader, "Lakuen-System-Monitor");
+    q.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    q.setTransferTimeout(30000);
+    auto *r = m_net.head(q);
     connect(r, &QNetworkReply::finished, this, [this, r] {
         r->deleteLater();
         if (r->error() != QNetworkReply::NoError) return set(Failed, L("Update check failed: %1", "Update-Prüfung fehlgeschlagen: %1").arg(r->errorString()));
-        const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
-        const QString tag = o["tag_name"].toString();
+        const QString tag = tagFrom(r->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl().path());
         if (tag.isEmpty()) return set(Failed, L("GitHub sent an unexpected answer.", "GitHub hat unerwartet geantwortet."));
         if (!isNewer(tag, QCoreApplication::applicationVersion()))
             return set(UpToDate, L("You have the latest version (%1).", "Du hast die neueste Version (%1).").arg(QCoreApplication::applicationVersion()));
         m_version = tag.mid(tag.startsWith('v') ? 1 : 0);
-        m_notes = o["body"].toString();
-        m_url.clear(); m_sumUrl.clear();
-        for (const auto &a : o["assets"].toArray()) {
-            const QString n = a.toObject()["name"].toString();
-            const QUrl u(a.toObject()["browser_download_url"].toString());
-            if (u.scheme() != "https") continue;
-            if (n.endsWith("x86_64.AppImage")) { m_url = u; m_size = qint64(a.toObject()["size"].toDouble()); }
-            else if (n.endsWith("x86_64.AppImage.sha256")) m_sumUrl = u;
-        }
-        if (m_url.isEmpty() || m_sumUrl.isEmpty()) return set(Failed, L("Version %1 has no download yet.", "Version %1 hat noch keinen Download.").arg(m_version));
+        m_url = QUrl(QString("https://github.com/%1/releases/download/%2/%3").arg(kRepo, tag, kFile));
+        m_sumUrl = QUrl(m_url.toString() + ".sha256");
         set(Available, L("Version %1 is available.", "Version %1 ist verfügbar.").arg(m_version));
         if (m_install && canInstall()) download();
     });
@@ -124,7 +124,7 @@ void Updater::finish()
     QFile f(part);
     const bool elf = f.open(QIODevice::ReadOnly) && f.read(4) == QByteArray("\x7f" "ELF");
     f.close();
-    if (!elf || f.size() != m_size || QString::fromLatin1(m_hash.result().toHex()) != m_sha) {
+    if (!elf || QString::fromLatin1(m_hash.result().toHex()) != m_sha) {
         f.remove();
         return set(Failed, L("The download was damaged and has been discarded. Nothing was changed.", "Der Download war beschädigt und wurde verworfen. Es wurde nichts geändert."));
     }

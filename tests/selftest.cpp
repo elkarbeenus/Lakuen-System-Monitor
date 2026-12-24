@@ -17,6 +17,8 @@ int main(int c, char **v)
     CHECK(!Updater::isNewer("v1.0.0", "1.0.0"));
     CHECK(!Updater::isNewer("v0.9.9", "1.0.0"));
     CHECK(!Updater::isNewer("nonsense", "1.0.0"));
+    CHECK(Updater::tagFrom("/a/b/releases/tag/v1.2.3") == "v1.2.3");
+    CHECK(Updater::tagFrom("/a/b/releases").isEmpty() && Updater::tagFrom("/a/b/releases/tag/v1/../x").isEmpty());
     const QByteArray sha(64, 'a');
     CHECK(Updater::shaFor(sha + "  x.AppImage\n") == QString::fromLatin1(sha));
     CHECK(Updater::shaFor("<html>").isEmpty());
