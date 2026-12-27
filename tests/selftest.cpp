@@ -93,7 +93,7 @@ int main(int c, char **v)
     CHECK(rep.dips.size() == 1 && rep.dips.value(0).seconds == 2 && rep.dips.value(0).usual == 60 && rep.worst == 140 && rep.min == 20 && rep.low == 20);
     CHECK(rep.dips.value(0).causes.join(' ').contains("drive"));
     CHECK(examine(History()).dips.isEmpty() && !loadRun("/nowhere", run));
-    History o; overlay(run.h, History(), "frames.fps", o); CHECK(o.times().isEmpty());
+    History o; overlay(run.h, History(), "frames.fps", o); CHECK(o.times().size() == 120 && !ok(rangeOf(o, "b").avg) && rangeOf(o, "a").min == 20);
     History d0, d1; demoRun(0, d0); demoRun(1, d1); overlay(d0, d1, "frames.fps", o);
     CHECK(o.series("a") && o.times().size() == 1800 && ok(rangeOf(o, "a").avg) && rangeOf(o, "b").avg > rangeOf(o, "a").avg);
 

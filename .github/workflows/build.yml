@@ -64,17 +64,17 @@ jobs:
           "./$NAME" --lang en --screenshots shots/ci & c=$!
           wait $a; wait $b; wait $c
           ls shots/*
-      - name: Read the frame rate of a real program through MangoHud
+      - name: Frame rate of a real program through MangoHud, crash list from the journal
         run: |
           export QT_QPA_PLATFORM=offscreen
           D=$HOME/.local/share/lakuen-system-monitor/frames; mkdir -p $D
-          MANGOHUD_CONFIG=no_display,autostart_log=1,log_interval=0,output_folder=$D timeout 25 xvfb-run -a mangohud vkcube > cube.log 2>&1 &
-          sleep 9
+          MANGOHUD_CONFIG=no_display,autostart_log=1,log_interval=0,output_folder=$D timeout 14 xvfb-run -a mangohud vkcube > cube.log 2>&1 & cube=$!
+          sudo "./$NAME" --appimage-extract-and-run --crashes > crashes.log 2>&1 & crashes=$!
+          sleep 8
           ls -l $D; head -c 700 $D/*.csv || cat cube.log
           "./$NAME" --dump | tee dump.json | grep '"frames.fps"'
-          wait || true
-      - name: Crash list from this machine's journal
-        run: sudo "./$NAME" --appimage-extract-and-run --crashes
+          wait $cube || true
+          wait $crashes || { cat crashes.log; exit 1; }; cat crashes.log
       - name: Update from an old version to the published one
         env:
           GH_TOKEN: ${{ github.token }}
