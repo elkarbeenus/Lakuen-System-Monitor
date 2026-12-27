@@ -259,7 +259,7 @@ QVector<Insight> CrashWatch::verdict(int days) const
 void CrashWatch::demo()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch(), h = 3600000;
-    const QJsonObject b{{"cpu", 71}, {"cpu_temp", 74}, {"gpu", 99}, {"hotspot", 83}, {"vram_temp", 86}, {"watts", 231}, {"vram", 97}, {"ram", 64}, {"fps", 58}, {"program", "DemoGame.exe"}};
-    m_events = QVector<Event>{{now - 30 * h, Event::PowerLoss, {}, {}, QStringList{"demo"}, 1, b}, {now - 9 * h, Event::Program, "demo-launcher", "SIGSEGV", QStringList{"Process 4711 (demo-launcher) of user 1000 dumped core."}, 1, {}},
+    const QJsonObject b{{"ms", now - 2 * h - 4000}, {"cpu", 71}, {"cpu_temp", 74}, {"gpu", 99}, {"hotspot", 83}, {"vram_temp", 86}, {"watts", 231}, {"vram", 97}, {"ram", 64}, {"fps", 58}, {"program", "DemoGame.exe"}};
+    m_events = QVector<Event>{{now - 30 * h, Event::PowerLoss, {}, {}, QStringList{"demo"}, 1, {}}, {now - 9 * h, Event::Program, "demo-launcher", "SIGSEGV", QStringList{"Process 4711 (demo-launcher) of user 1000 dumped core."}, 1, {}},
                 {now - 2 * h, Event::Gpu, {}, {}, QStringList{"amdgpu 0000:09:00.0: ring gfx_0.0.0 timeout, signaled seq=1234, emitted seq=1236", "amdgpu 0000:09:00.0: GPU reset begin!"}, 5, b}};
 }

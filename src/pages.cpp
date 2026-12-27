@@ -539,7 +539,7 @@ public:
         v->addWidget(gw = new Graph(L("Longest frame per measurement", "Längstes Bild je Messung"), &st.hist, {{"frames.worst", "", theme::orange}}, msText));
         auto *l = new QLabel(L("When it stuttered, and what else happened at that moment", "Wann es ruckelte und was in dem Moment sonst los war")); l->setObjectName("h2"); v->addWidget(l);
         t = table({L("At the same time", "Gleichzeitig"), L("Time", "Uhrzeit"), L("Lasted", "Dauer"), L("Frame rate", "Bildrate"), L("Usual", "Sonst"), L("Longest frame", "Längstes Bild")});
-        for (int i = 1; i < 6; i++) t->setColumnWidth(i, 105);
+        for (int i = 1; i < 6; i++) t->setColumnWidth(i, i == 5 ? 125 : 100);
         v->addWidget(t);
         auto *hint = new QLabel(L("Happening at the same time is a clue, not proof.", "Gleichzeitig heißt: ein Hinweis, kein Beweis.")); hint->setObjectName("dim"); v->addWidget(hint);
 
@@ -661,12 +661,12 @@ private:
         t->setHorizontalHeaderLabels(cmp ? QStringList{L("Average of", "Mittelwerte"), "A", "B", L("B against A", "B gegen A")} : QStringList{L("Measurement", "Messwert"), L("Lowest", "Tiefster"), L("Average", "Mittel"), L("Highest", "Höchster")});
         t->setColumnWidth(3, cmp ? 190 : 135);
         int r = 0;
-        auto diff = [&](const QString &name, double x, double y, Fmt f, int better) {
+        auto diff = [&](const QString &name, double x, double y, Fmt f, int better, double same = 3) {
             QString d = num(NaN); QColor c = theme::dim;
             if (ok(x) && ok(y) && std::abs(x) > 1e-9) {
-                const double q = (y - x) / std::abs(x) * 100;
+                double q = (y - x) / std::abs(x) * 100; if (std::abs(q) < 0.05) q = 0;
                 d = (q > 0 ? "+" : "") + num(q, 1) + " %";
-                if (better && std::abs(q) < 3) d += L("  about equal", "  etwa gleich");
+                if (better && std::abs(q) < same) d += L("  about equal", "  etwa gleich");
                 else if (better) { const bool good = q * better > 0; d += good ? L("  better", "  besser") : L("  worse", "  schlechter"); c = good ? QColor("#4cc764") : QColor("#f08a8b"); }
             }
             row(t, r++, {name, f(x), f(y), d}); t->item(r - 1, 3)->setForeground(c);
@@ -674,7 +674,7 @@ private:
         if (cmp) {
             diff(L("Frame rate", "Bildrate"), repA.avg, repB.avg, fpsText, 1);
             diff(L("Frame rate, weakest 1 % of the time", "Bildrate, schwächstes 1 % der Zeit"), repA.low, repB.low, fpsText, 1);
-            diff(L("Stutters per hour", "Ruckler pro Stunde"), repA.dipsPerHour(), repB.dipsPerHour(), one, -1);
+            diff(L("Stutters per hour", "Ruckler pro Stunde"), repA.dipsPerHour(), repB.dipsPerHour(), one, -1, 20);
             diff(L("Length in minutes", "Länge in Minuten"), minutes(ra.h), minutes(rb.h), one, 0);
         }
         const Gpu *gp = st.snap ? st.snap->gpu() : nullptr;

@@ -28,7 +28,7 @@ jobs:
       - name: System libraries
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq ninja-build ccache patchelf librsvg2-bin fonts-noto-core weston xvfb desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev mangohud vulkan-tools mesa-vulkan-drivers
+          sudo apt-get install -yq ninja-build ccache patchelf librsvg2-bin fonts-noto-core weston xvfb desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev mesa-utils vulkan-tools mesa-vulkan-drivers
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ccache
@@ -67,6 +67,9 @@ jobs:
       - name: Frame rate of a real program through MangoHud, crash list from the journal
         run: |
           export QT_QPA_PLATFORM=offscreen
+          # the version Ubuntu has writes its file only at the end, SteamOS has 0.8
+          mkdir mh && curl -fsSL https://github.com/flightlessmango/MangoHud/releases/download/v0.8.1/MangoHud-0.8.1.r0.gfea4292.tar.gz | tar -xz -C mh
+          sudo tar -C / -xf $(find mh -name 'MangoHud-package.tar')
           D=$HOME/.local/share/lakuen-system-monitor/frames; mkdir -p $D
           MANGOHUD_CONFIG=no_display,autostart_log=1,log_interval=0,output_folder=$D timeout 14 xvfb-run -a mangohud vkcube > cube.log 2>&1 & cube=$!
           sudo "./$NAME" --appimage-extract-and-run --crashes > crashes.log 2>&1 & crashes=$!
