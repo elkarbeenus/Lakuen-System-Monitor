@@ -72,10 +72,14 @@ jobs:
           sudo tar -C / -xf $(find mh -name 'MangoHud-package.tar')
           D=$HOME/.local/share/lakuen-system-monitor/frames; mkdir -p $D
           opt=$("./$NAME" --launch-option); echo "$opt"   # exactly what the program tells people to paste into Steam
-          eval "timeout 14 xvfb-run -a env ${opt/\%command\%/vkcube}" > cube.log 2>&1 & cube=$!
+          Xvfb :77 -screen 0 700x600x24 & Xvfb :78 -screen 0 700x600x24 & sleep 1
+          DISPLAY=:77 eval "timeout 14 env ${opt/\%command\%/vkcube}" > cube.log 2>&1 & cube=$!
+          # for comparison: the same without hiding anything
+          mkdir -p seen; MANGOHUD_CONFIG=fps_only,autostart_log=1,output_folder=$PWD/seen DISPLAY=:78 timeout 14 mangohud vkcube > /dev/null 2>&1 &
           sudo "./$NAME" --appimage-extract-and-run --crashes > crashes.log 2>&1 & crashes=$!
           sleep 8
           ls -l $D; head -c 700 $D/*.csv || { sleep 7; cat cube.log; }
+          for d in 77 78; do import -display :$d -window root shots/cube$d.png || true; done
           "./$NAME" --dump | tee dump.json | grep '"frames.fps"'
           wait $cube || true
           wait $crashes || { cat crashes.log; exit 1; }; cat crashes.log

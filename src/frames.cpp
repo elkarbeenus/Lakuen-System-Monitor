@@ -7,8 +7,9 @@
 #include <algorithm>
 
 QString FrameReader::folder() { return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/lakuen-system-monitor/frames"; }
-// With no_display MangoHud 0.8 never starts its log, so the display is made fully transparent instead.
-QString FrameReader::launchOption() { return "MANGOHUD_CONFIG=fps_only,alpha=0,background_alpha=0,autostart_log=1,log_interval=0,output_folder=" + folder() + " mangohud %command%"; }
+// With no_display MangoHud 0.8 never starts its log, so the display is transparent and moved off the screen
+// (its recording dot ignores the transparency).
+QString FrameReader::launchOption() { return "MANGOHUD_CONFIG=fps_only,alpha=0,background_alpha=0,offset_x=20000,autostart_log=1,log_interval=0,output_folder=" + folder() + " mangohud %command%"; }
 
 bool FrameReader::Mango::header(const QByteArray &line)
 {
