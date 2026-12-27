@@ -80,7 +80,7 @@ RunReport examine(const History &h)
     for (int i = 0; i < fps->size(); i++) if (ok((*fps)[i])) at.append(i);
     if (at.size() < 5) return r;
     QVector<double> sorted; double sum = 0, ms = 0;
-    for (int k = 0; k < at.size(); k++) { const double f = (*fps)[at[k]]; sorted.append(f); sum += f; if (k) ms += std::min<qint64>(t[at[k]] - t[at[k - 1]], 12000); }
+    for (int k = 0; k < at.size(); k++) { const double f = (*fps)[at[k]]; sorted.append(f); sum += f; if (k) { const qint64 gap = t[at[k]] - t[at[k - 1]]; ms += gap > 12000 ? 1000 : gap; } }
     std::sort(sorted.begin(), sorted.end());
     const int n = std::max(1, int(sorted.size() / 100));
     double l = 0; for (int i = 0; i < n; i++) l += sorted[i];

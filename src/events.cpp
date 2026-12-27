@@ -166,7 +166,7 @@ void CrashWatch::takeLastBoot(const QByteArray &out)
     }
     if (!last || cleanEnd(text)) return;
     Event e; e.ms = last; e.kind = Event::PowerLoss; e.text = QStringList{L("Last entry in the journal:", "Letzter Eintrag im Protokoll:") + " " + QString::fromUtf8(text.trimmed().split('\n').last()).left(300)};
-    add(e);
+    add(e); save(); emit changed();
 }
 
 void CrashWatch::start()

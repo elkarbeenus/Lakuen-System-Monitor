@@ -91,6 +91,7 @@ int main(int c, char **v)
     Run run; CHECK(loadRun(rr.path(), run)); QFile::remove(rr.path());
     const RunReport rep = examine(run.h);
     CHECK(rep.dips.size() == 1 && rep.dips.value(0).seconds == 2 && rep.dips.value(0).usual == 60 && rep.worst == 140 && rep.min == 20 && rep.low == 20);
+    CHECK(std::abs(rep.minutes - 119 / 60.0) < 0.01);
     CHECK(rep.dips.value(0).causes.join(' ').contains("drive"));
     CHECK(examine(History()).dips.isEmpty() && !loadRun("/nowhere", run));
     History o; overlay(run.h, History(), "frames.fps", o); CHECK(o.times().size() == 120 && !ok(rangeOf(o, "b").avg) && rangeOf(o, "a").min == 20);
