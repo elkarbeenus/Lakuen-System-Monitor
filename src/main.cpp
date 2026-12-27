@@ -92,10 +92,11 @@ int main(int argc, char **argv)
 
     if (a.contains("--help") || a.contains("-h")) {
         out() << "Lakuen System Monitor " LSM_VERSION "\n  --tray            start hidden in the tray\n  --dump            print one measurement as JSON\n  --check-update    look for a new version\n  --update          install a new version\n"
-                 "  --analyse FILE    find the stutters in a recording\n  --crashes         list crashes from the system journal\n"
+                 "  --analyse FILE    find the stutters in a recording\n  --launch-option   print the Steam launch option for the frame rate\n  --crashes         list crashes from the system journal\n"
                  "  --demo            show invented data\n  --screenshots DIR save a picture of every page\n  --lang de|en      language\n  --version\n";
         return 0;
     }
+    if (a.contains("--launch-option")) { QCoreApplication app(argc, argv); out() << FrameReader::launchOption() << "\n"; return 0; }
     if (a.contains("--version")) { out() << LSM_VERSION "\n"; return 0; }
     if (a.contains("--analyse") || a.contains("--crashes")) { QCoreApplication app(argc, argv); lang(); return a.contains("--crashes") ? crashes() : analyseFile(value("--analyse")); }
     if (a.contains("--dump") || a.contains("--check-update") || a.contains("--update")) {

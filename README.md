@@ -74,6 +74,7 @@ The program looks for a new version on GitHub at start and every six hours, down
 --check-update    look for a new version
 --update          install a new version
 --analyse FILE    find the stutters in a recording
+--launch-option   print the Steam launch option for the frame rate
 --crashes         list crashes from the system journal
 --tray            start hidden in the tray
 --lang de|en      language

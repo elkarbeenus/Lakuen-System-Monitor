@@ -71,10 +71,11 @@ jobs:
           mkdir mh && curl -fsSL https://github.com/flightlessmango/MangoHud/releases/download/v0.8.1/MangoHud-0.8.1.r0.gfea4292.tar.gz | tar -xz -C mh
           sudo tar -C / -xf $(find mh -name 'MangoHud-package.tar')
           D=$HOME/.local/share/lakuen-system-monitor/frames; mkdir -p $D
-          MANGOHUD_CONFIG=no_display,autostart_log=1,log_interval=0,output_folder=$D timeout 14 xvfb-run -a mangohud vkcube > cube.log 2>&1 & cube=$!
+          opt=$("./$NAME" --launch-option); echo "$opt"   # exactly what the program tells people to paste into Steam
+          eval "timeout 14 xvfb-run -a env ${opt/\%command\%/vkcube}" > cube.log 2>&1 & cube=$!
           sudo "./$NAME" --appimage-extract-and-run --crashes > crashes.log 2>&1 & crashes=$!
           sleep 8
-          ls -l $D; head -c 700 $D/*.csv || cat cube.log
+          ls -l $D; head -c 700 $D/*.csv || { sleep 7; cat cube.log; }
           "./$NAME" --dump | tee dump.json | grep '"frames.fps"'
           wait $cube || true
           wait $crashes || { cat crashes.log; exit 1; }; cat crashes.log
@@ -107,6 +108,7 @@ jobs:
           path: shots
           retention-days: 7
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: appimage
           path: Lakuen-System-Monitor-x86_64.AppImage*
