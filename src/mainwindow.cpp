@@ -13,8 +13,12 @@ MainWindow::MainWindow(bool demo) : m_cfg("Lakuen", "SystemMonitor"), m_demo(dem
     qRegisterMetaType<Snap>();
     st.cfg = &m_cfg;
     st.upd = new Updater(this);
+    st.demo = demo;
+    st.crash = new CrashWatch(CrashWatch::folder(), this);
+    if (demo) st.crash->demo();
+    connect(st.crash, &CrashWatch::severe, this, [this](const Event &e) { if (m_tray && m_cfg.value("alert/on", true).toBool()) m_tray->showMessage(e.title(), e.advice(), QSystemTrayIcon::Warning); });
     setWindowTitle(QApplication::applicationDisplayName());
-    resize(1240, 800); setMinimumSize(900, 560);
+    resize(1240, 800); setMinimumSize(900, 620);
     if (!demo && m_cfg.contains("geometry")) restoreGeometry(m_cfg.value("geometry").toByteArray());
 
     auto *root = new QWidget; root->setObjectName("root");
@@ -42,6 +46,7 @@ MainWindow::MainWindow(bool demo) : m_cfg("Lakuen", "SystemMonitor"), m_demo(dem
     setCentralWidget(root);
 
     add("home", L("Overview", "Übersicht"), "home", makeOverview(st));
+    add("fps", L("Stutter", "Ruckler"), "fps", makeFps(st));
     add("cpu", L("Processor", "Prozessor"), "cpu", makeCpu(st));
     add("gpu", L("Graphics card", "Grafikkarte"), "gpu", makeGpu(st));
     add("ram", L("Memory", "Arbeitsspeicher"), "ram", makeRam(st));
@@ -51,6 +56,7 @@ MainWindow::MainWindow(bool demo) : m_cfg("Lakuen", "SystemMonitor"), m_demo(dem
     add("sensors", L("Sensors", "Sensoren"), "temp", makeSensors(st), false);
     add("control", L("Control", "Steuerung"), "control", makeControl(st));
     add("rec", L("Recording", "Aufzeichnung"), "rec", makeRec(st), false);
+    add("crash", L("Crashes", "Abstürze"), "crash", makeCrash(st));
     add("system", "System", "info", makeSystem(st));
     m_navBox->addStretch();
     add("settings", L("Settings", "Einstellungen"), "settings", makeSettings(st));
@@ -72,6 +78,7 @@ MainWindow::MainWindow(bool demo) : m_cfg("Lakuen", "SystemMonitor"), m_demo(dem
     m_thread.start();
     if (!demo) {
         QMetaObject::invokeMethod(m_sampler, [this, ms = m_cfg.value("interval", 1000).toInt()] { m_sampler->start(std::clamp(ms, 250, 10000)); });
+        QTimer::singleShot(2500, st.crash, &CrashWatch::start);
         auto look = [this] { if (m_cfg.value("update/check", true).toBool()) st.upd->check(m_cfg.value("update/install", true).toBool()); };
         QTimer::singleShot(4000, this, look);
         auto *t = new QTimer(this); connect(t, &QTimer::timeout, this, look); t->start(6 * 3600 * 1000);
@@ -115,11 +122,12 @@ void MainWindow::onSample(Snap s)
     st.hist.push(*s);
     if (s->hasProcs) { st.procs = s->procs; st.grouped = groupByName(st.procs); }
     for (const Sensor &x : s->sensors) st.sensorStats[x.id].add(x.value);
-    if (st.rec.active()) {
-        const Proc *t = nullptr;
-        for (const Proc &p : st.procs) if (ok(p.gpu) && (!t || p.gpu > t->gpu)) t = &p;
-        st.rec.add(*s, t && t->gpu > 5 ? t->name : QString());
-    }
+    const Proc *t = nullptr;
+    for (const Proc &p : st.procs) if (ok(p.gpu) && (!t || p.gpu > t->gpu)) t = &p;
+    const QString game = t && t->gpu > 5 ? t->name : s->frames.game;
+    if (!m_demo) autoRecord();
+    if (st.rec.active()) st.rec.add(*s, game);
+    if (!m_demo && m_cfg.value("crash/box", true).toBool()) st.crash->box.add(*s, game);
     alerts();
     if (isVisible() && !isMinimized()) {
         Page *p = m_pages[m_stack->currentIndex()];
@@ -130,6 +138,17 @@ void MainWindow::onSample(Snap s)
         const Gpu *g = s->gpu();
         m_tray->setToolTip(QString("CPU %1  %2\nGPU %3  %4\nRAM %5").arg(pct(s->cpu.usage), degC(s->cpu.temp), g ? pct(g->busy) : "-", g ? degC(g->tEdge) : "-", bytes(s->mem.total - s->mem.available)));
     }
+}
+
+void MainWindow::autoRecord()
+{
+    const Frames &f = st.snap->frames;
+    if (ok(f.fps)) m_lastFrame = st.snap->ms;
+    if (!st.rec.active()) {
+        m_auto = false;
+        if (!ok(f.fps) || !m_cfg.value("rec/auto", false).toBool() || !st.rec.start(*st.snap)) return;
+        m_auto = true; visibility();
+    } else if (m_auto && f.source.isEmpty() && st.snap->ms - m_lastFrame > 60000) { st.rec.stop(); m_auto = false; visibility(); }
 }
 
 void MainWindow::alerts()
@@ -190,7 +209,7 @@ void MainWindow::screenshots(const QString &dir)
     QDir().mkpath(dir);
     if (m_demo) {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
-        for (int i = 90; i >= 0; i--) onSample(std::make_shared<Snapshot>(demoSnapshot(now - i * 1000)));
+        for (int i = 600; i >= 0; i--) onSample(std::make_shared<Snapshot>(demoSnapshot(now - i * 1000)));
     }
     resize(1280, 800); QWidget::show();
     for (const QString &id : std::as_const(m_ids)) {

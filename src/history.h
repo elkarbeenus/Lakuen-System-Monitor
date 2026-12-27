@@ -8,6 +8,7 @@ class History {
 public:
     static constexpr int Keep = 3900;
     void push(const Snapshot &s);
+    void assign(QVector<qint64> t, QHash<QString, QVector<float>> v) { m_t = std::move(t); m_v = std::move(v); }   // a loaded recording
     double avg(const QString &key, int seconds) const;
     double last(const QString &key) const;
     const QVector<qint64> &times() const { return m_t; }

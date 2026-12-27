@@ -1,4 +1,5 @@
-#include "sampler.h"
+#include "history.h"
+#include <algorithm>
 #include <cmath>
 // Invented numbers. Used by --demo and for the pictures in the README, never mixed with real data.
 Snapshot demoSnapshot(qint64 ms)
@@ -46,6 +47,9 @@ Snapshot demoSnapshot(qint64 ms)
     s.sensors = {{"a/1", "k10temp", "Tctl", Kind::Temp, c.temp}, {"b/1", "amdgpu", "edge", Kind::Temp, g.tEdge}, {"b/2", "amdgpu", "junction", Kind::Temp, g.tJunction},
                  {"b/3", "amdgpu", "mem", Kind::Temp, g.tMem}, {"b/4", "amdgpu", "PPT", Kind::Power, g.watts}, {"b/5", "amdgpu", "fan1", Kind::Fan, g.fanRpm},
                  {"b/6", "amdgpu", "vddgfx", Kind::Volt, g.millivolt / 1000}, {"b/7", "amdgpu", "sclk", Kind::Freq, g.sclk}, {"c/1", "Demo NVMe 1TB", "Composite", Kind::Temp, 44}};
+    s.frames = {"MangoHud", "DemoGame", w(74, 5, 33), w(19, 3, 7)};
+    if (std::fmod(t, 97) < 2) { s.frames.fps = 33; s.frames.worst = 124; s.disks[0].read = 1.9e9; }
+    if (std::fmod(t, 71) < 1) { s.frames.fps = 44; s.frames.worst = 71; s.gpus[0].busy = 61; s.cpu.core[2].usage = 100; }
     struct X { const char *n; double cpu, gpu, ram, vram, rd; int th; };
     int pid = 4000;
     for (const X &x : {X{"DemoGame.exe", c.usage * 0.8, g.busy * 0.94, 9.4, 9.6, d.read, 148}, X{"brave", 2.1, 1.6, 2.2, 0.5, 0, 61}, X{"steamwebhelper", 1.4, 0.8, 0.9, 0.2, 0, 44},
@@ -56,4 +60,14 @@ Snapshot demoSnapshot(qint64 ms)
         s.procs.append(p);
     }
     return s;
+}
+
+void demoRun(int which, History &out)
+{
+    const qint64 from = 1766750400000LL + which * 86400000LL;
+    for (int i = 0; i < 1500 + which * 300; i++) {
+        Snapshot s = demoSnapshot(from + i * 1000);
+        if (which) { s.frames.fps *= 1.14; s.frames.worst *= 0.85; s.gpus[0].tJunction -= 5; s.gpus[0].watts -= 12; s.cpu.temp -= 3; }
+        out.push(s);
+    }
 }

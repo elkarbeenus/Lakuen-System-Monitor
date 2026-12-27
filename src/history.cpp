@@ -15,7 +15,7 @@ QMap<QString, double> History::flatten(const Snapshot &s)
     m["cpu.topcore"] = top;
     for (const Gpu &g : s.gpus) {
         const QString p = g.card + ".";
-        m[p + "usage"] = g.busy; m[p + "vram"] = g.vramUsed; m[p + "sclk"] = g.sclk; m[p + "mclk"] = g.mclk; m[p + "watts"] = g.watts;
+        m[p + "usage"] = g.busy; m[p + "vram"] = g.vramUsed; m[p + "vram.pct"] = ok(g.vramTotal) && g.vramTotal > 0 ? g.vramUsed / g.vramTotal * 100 : NaN; m[p + "sclk"] = g.sclk; m[p + "mclk"] = g.mclk; m[p + "watts"] = g.watts;
         m[p + "temp"] = g.tEdge; m[p + "junction"] = g.tJunction; m[p + "memtemp"] = g.tMem; m[p + "fan"] = g.fanRpm; m[p + "membusy"] = g.memBusy;
     }
     m["ram.used"] = s.mem.total - s.mem.available; m["ram.pct"] = s.mem.usedPct(); m["swap.used"] = s.mem.swapUsed;
@@ -23,6 +23,7 @@ QMap<QString, double> History::flatten(const Snapshot &s)
     m["disk.read"] = s.diskRead(); m["disk.write"] = s.diskWrite(); m["net.rx"] = s.netRx(); m["net.tx"] = s.netTx();
     for (const Disk &d : s.disks) { m["disk." + d.dev + ".read"] = d.read; m["disk." + d.dev + ".write"] = d.write; }
     for (const Net &n : s.nets) { m["net." + n.dev + ".rx"] = n.rx; m["net." + n.dev + ".tx"] = n.tx; }
+    m["frames.fps"] = s.frames.fps; m["frames.worst"] = s.frames.worst;
     if (s.battery.present) { m["battery.pct"] = s.battery.percent; m["battery.watts"] = s.battery.watts; }
     return m;
 }

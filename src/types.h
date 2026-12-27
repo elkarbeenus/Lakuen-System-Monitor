@@ -67,6 +67,9 @@ struct Proc {
 
 struct Battery { bool present = false; QString status; double percent = NaN, watts = NaN, health = NaN; int cycles = 0; };
 
+// Frame rate of the running game; worst = longest single frame in ms, unknown for PengVIn
+struct Frames { QString source, game; double fps = NaN, worst = NaN; };
+
 struct Snapshot {
     qint64 ms = 0;             // wall clock
     Cpu cpu;
@@ -76,6 +79,7 @@ struct Snapshot {
     QVector<Net> nets;
     QVector<Sensor> sensors;
     Battery battery;
+    Frames frames;
     bool hasProcs = false;     // procs were scanned for this snapshot
     QVector<Proc> procs;
     qint64 uptime = 0;
@@ -89,4 +93,7 @@ struct Snapshot {
 using Snap = std::shared_ptr<const Snapshot>;
 Q_DECLARE_METATYPE(Snap)
 
+class History;
+Snapshot demoSnapshot(qint64 ms);      // invented data for screenshots
+void demoRun(int which, History &out);
 QVector<Proc> groupByName(const QVector<Proc> &in);

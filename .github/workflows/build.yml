@@ -1,7 +1,7 @@
 name: Build
 on:
   push:
-    branches: [main]
+    branches: [main, v1.1]
     tags: ['v*']
     paths-ignore: ['docs/**']
   workflow_dispatch:
@@ -28,7 +28,7 @@ jobs:
       - name: System libraries
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq ninja-build ccache patchelf librsvg2-bin fonts-noto-core weston xvfb desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev
+          sudo apt-get install -yq ninja-build ccache patchelf librsvg2-bin fonts-noto-core weston xvfb desktop-file-utils libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libwayland-dev mangohud vulkan-tools mesa-vulkan-drivers
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ccache
@@ -64,6 +64,17 @@ jobs:
           "./$NAME" --lang en --screenshots shots/ci & c=$!
           wait $a; wait $b; wait $c
           ls shots/*
+      - name: Read the frame rate of a real program through MangoHud
+        run: |
+          export QT_QPA_PLATFORM=offscreen
+          D=$HOME/.local/share/lakuen-system-monitor/frames; mkdir -p $D
+          MANGOHUD_CONFIG=no_display,autostart_log=1,log_interval=0,output_folder=$D timeout 25 xvfb-run -a mangohud vkcube > cube.log 2>&1 &
+          sleep 9
+          ls -l $D; head -c 700 $D/*.csv || cat cube.log
+          "./$NAME" --dump | tee dump.json | grep '"frames.fps"'
+          wait || true
+      - name: Crash list from this machine's journal
+        run: sudo "./$NAME" --appimage-extract-and-run --crashes
       - name: Update from an old version to the published one
         env:
           GH_TOKEN: ${{ github.token }}

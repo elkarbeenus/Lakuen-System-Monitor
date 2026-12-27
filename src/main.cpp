@@ -1,4 +1,7 @@
+#include "analysis.h"
 #include "mainwindow.h"
+#include <QDateTime>
+#include <QTemporaryDir>
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -39,6 +42,26 @@ static int dump()
     return 0;
 }
 
+static int analyseFile(const QString &path)
+{
+    Run r;
+    if (!loadRun(path, r)) { out() << "cannot read " << path << "\n"; return 1; }
+    const RunReport x = examine(r.h);
+    out() << QString("avg %1 fps, weakest 1 % %2, lowest %3, longest frame %4 ms, %5 stutters in %6 min\n").arg(num(x.avg, 1), num(x.low, 1), num(x.min, 1), num(x.worst), num(x.dips.size()), num(x.minutes));
+    for (const Dip &d : x.dips) out() << QDateTime::fromMSecsSinceEpoch(d.ms).toString("HH:mm:ss") << "  " << num(d.fps, 1) << " / " << num(d.usual, 1) << " fps  " << num(d.seconds) << " s  " << d.causes.join(", ") << "\n";
+    return 0;
+}
+static int crashes()
+{
+    QTemporaryDir dir; CrashWatch w(dir.path()); QEventLoop l;   // own folder: does not touch the collected finds
+    QTimer::singleShot(8000, &l, &QEventLoop::quit);
+    w.start(); l.exec();
+    if (!w.error().isEmpty()) out() << "error: " << w.error() << "\n";
+    for (const Event &e : w.events()) out() << QDateTime::fromMSecsSinceEpoch(e.ms).toString(Qt::ISODate) << "  " << e.title() << "  x" << e.count << "  " << e.signal << "\n    " << e.text.join("\n    ") << "\n";
+    out() << w.events().size() << " found\n";
+    return !w.error().isEmpty();
+}
+
 static int update(bool install)
 {
     Updater u; QEventLoop l; bool failed = false;
@@ -69,10 +92,12 @@ int main(int argc, char **argv)
 
     if (a.contains("--help") || a.contains("-h")) {
         out() << "Lakuen System Monitor " LSM_VERSION "\n  --tray            start hidden in the tray\n  --dump            print one measurement as JSON\n  --check-update    look for a new version\n  --update          install a new version\n"
+                 "  --analyse FILE    find the stutters in a recording\n  --crashes         list crashes from the system journal\n"
                  "  --demo            show invented data\n  --screenshots DIR save a picture of every page\n  --lang de|en      language\n  --version\n";
         return 0;
     }
     if (a.contains("--version")) { out() << LSM_VERSION "\n"; return 0; }
+    if (a.contains("--analyse") || a.contains("--crashes")) { QCoreApplication app(argc, argv); lang(); return a.contains("--crashes") ? crashes() : analyseFile(value("--analyse")); }
     if (a.contains("--dump") || a.contains("--check-update") || a.contains("--update")) {
         QCoreApplication app(argc, argv);
         lang();

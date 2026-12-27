@@ -68,6 +68,8 @@ QPixmap icon(const QString &name, const QColor &c, int px, qreal dpr)
         {"procs", "<path d='M8 6h13M8 12h13M8 18h13M3.5 6h.1M3.5 12h.1M3.5 18h.1'/>"},
         {"temp", "<path d='M14 14V5a2 2 0 0 0-4 0v9a4 4 0 1 0 4 0z'/><path d='M12 9v8'/>"},
         {"control", "<path d='M4 7h9M17 7h3M4 17h3M11 17h9'/><circle cx='15' cy='7' r='2'/><circle cx='9' cy='17' r='2'/>"},
+        {"fps", "<path d='M2 13h4l3-8 5 14 3-6h5'/>"},
+        {"crash", "<path d='M13 2L5 13.5h6L10 22l9-12h-6.5z'/>"},
         {"rec", "<circle cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='3.5' fill='COL'/>"},
         {"info", "<rect x='3' y='4' width='18' height='12' rx='2'/><path d='M8 20h8M12 16v4'/>"},
         {"settings", "<circle cx='12' cy='12' r='3'/><path d='M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M5.3 18.7l2.8-2.8M15.9 8.1l2.8-2.8'/>"},
@@ -99,8 +101,8 @@ static double niceMax(double v)
     return 10 * e;
 }
 
-// Points of a series inside the visible time window, at most one per pixel (the highest).
-static QVector<QPolygonF> curve(const History *h, const QString &key, const QRectF &r, double max, int seconds)
+// Points of a series inside the visible time window, at most one per pixel (the highest, or the lowest).
+static QVector<QPolygonF> curve(const History *h, const QString &key, const QRectF &r, double max, int seconds, bool low = false)
 {
     QVector<QPolygonF> out;
     const auto *v = h->series(key);
@@ -115,7 +117,7 @@ static QVector<QPolygonF> curve(const History *h, const QString &key, const QRec
         if (!ok(val) || (lastT && t[i] - lastT > 12000)) { if (!cur.isEmpty()) out.append(cur); cur.clear(); if (!ok(val)) continue; }
         const double x = std::max(r.left(), r.right() - double(now - t[i]) / (seconds * 1000.0) * r.width());
         const double y = r.bottom() - std::clamp(val / max, 0.0, 1.0) * r.height();
-        if (!cur.isEmpty() && x - cur.last().x() < 1.0) cur.last().setY(std::min(cur.last().y(), y));
+        if (!cur.isEmpty() && x - cur.last().x() < 1.0) cur.last().setY(low ? std::max(cur.last().y(), y) : std::min(cur.last().y(), y));
         else cur.append({x, y});
         lastT = t[i];
     }
@@ -141,10 +143,13 @@ Graph::Graph(const QString &title, const History *h, QVector<Line> lines, Fmt fm
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 }
 
+int Graph::span() const { return m_whole && m_h->times().size() > 1 ? std::max(10, int((m_h->times().last() - m_h->times().first()) / 1000)) : windowSeconds; }
+
 void Graph::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
+    const int windowSeconds = span();
     cardBg(p, rect());
     p.setFont(sized(font(), 13, true)); p.setPen(theme::text);
     p.drawText(QRect(14, 10, width() - 28, 18), Qt::AlignLeft | Qt::AlignVCenter, m_title);
@@ -153,7 +158,7 @@ void Graph::paintEvent(QPaintEvent *)
     p.setFont(sized(font(), 12));
     double x = 14; const int ly = 32;
     for (const Line &l : m_lines) {
-        const QString s = (m_lines.size() > 1 ? l.name + "  " : QString()) + m_fmt(m_h->last(l.key));
+        const QString s = (m_lines.size() > 1 ? l.name + "  " : QString()) + (m_whole ? (m_lines.size() > 1 ? QString() : l.name) : m_fmt(m_h->last(l.key)));
         const int w = p.fontMetrics().horizontalAdvance(s);
         if (x + w + 20 > width() - 8 && x > 14) break;
         p.setPen(QPen(l.color, 3, Qt::SolidLine, Qt::RoundCap)); p.drawLine(QPointF(x + 1, ly + 8), QPointF(x + 11, ly + 8));
@@ -179,12 +184,12 @@ void Graph::paintEvent(QPaintEvent *)
         p.setPen(QPen(theme::line, 1)); p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y));
         p.setPen(theme::faint); p.drawText(QRectF(r.right() + 8, y - 8, axis + 4, 16), Qt::AlignVCenter | Qt::AlignLeft, m_fmt(max * i / 2));
     }
-    auto ago = [](int s) { return s < 120 ? QString("%1 s").arg(s) : QString("%1 min").arg(s / 60); };
-    p.drawText(QRectF(r.left(), r.bottom() + 4, 120, 16), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("−") + ago(windowSeconds));
-    p.drawText(QRectF(r.right() - 80, r.bottom() + 4, 80, 16), Qt::AlignRight | Qt::AlignVCenter, L("now", "jetzt"));
+    auto ago = [](int s) { return s < 120 ? QString("%1 s").arg(s) : s < 7200 ? QString("%1 min").arg(s / 60) : QString("%1 h").arg(num(s / 3600.0, 1)); };
+    p.drawText(QRectF(r.left(), r.bottom() + 4, 120, 16), Qt::AlignLeft | Qt::AlignVCenter, m_whole ? QString("0") : QString::fromUtf8("−") + ago(windowSeconds));
+    p.drawText(QRectF(r.right() - 80, r.bottom() + 4, 80, 16), Qt::AlignRight | Qt::AlignVCenter, m_whole ? ago(windowSeconds) : L("now", "jetzt"));
 
     p.save(); p.setClipRect(r.adjusted(-1, -2, 1, 2));
-    for (const Line &l : m_lines) drawCurve(p, curve(m_h, l.key, r, max, windowSeconds), r, l.color, m_lines.size() == 1);
+    for (const Line &l : m_lines) drawCurve(p, curve(m_h, l.key, r, max, windowSeconds, l.low), r, l.color, m_lines.size() == 1);
     p.restore();
 
     const auto &t = m_h->times();
@@ -195,7 +200,7 @@ void Graph::paintEvent(QPaintEvent *)
     const double cx = r.right() - double(t.last() - t[i]) / (windowSeconds * 1000.0) * r.width();
     if (cx < r.left() - 2) return;
     p.setPen(QPen(theme::dim, 1)); p.drawLine(QPointF(cx, r.top()), QPointF(cx, r.bottom()));
-    QStringList rows{L("%1 s ago", "vor %1 s").arg((t.last() - t[i]) / 1000)};
+    QStringList rows{m_whole ? L("after %1", "nach %1").arg(duration((t[i] - t.first()) / 1000)) : L("%1 s ago", "vor %1 s").arg((t.last() - t[i]) / 1000)};
     for (const Line &l : m_lines) {
         const auto *v = m_h->series(l.key);
         const double val = v ? double((*v)[i]) : NaN;

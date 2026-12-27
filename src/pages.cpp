@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "analysis.h"
 #include <QAbstractTableModel>
 #include <QApplication>
 #include <QCheckBox>
@@ -6,7 +7,9 @@
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QFile>
+#include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QHeaderView>
@@ -80,7 +83,9 @@ public:
     void refresh() override
     {
         const Snapshot &s = *st.snap;
-        ins->set(analyse(s, st.hist, st.procs));
+        auto hints = analyse(s, st.hist, st.procs); const auto bad = st.crash->verdict(1);
+        if (!bad.isEmpty()) hints = bad + (hints.first().level == Insight::Good ? QVector<Insight>{} : hints);
+        ins->set(hints);
         cpu->set(pct(s.cpu.usage), QStringList{degC(s.cpu.temp), mhz(s.cpu.mhzAvg)}.join("  "), 0);
         if (const Gpu *g = s.gpu()) {
             gpu->setKey(g->card + ".usage"); vram->setKey(g->card + ".vram"); vram->setMax(g->vramTotal);
@@ -499,36 +504,248 @@ private:
     QTableWidget *t;
 };
 
+// Finished recordings, newest first; the data is the file, or "demo:N"
+static void fillRuns(QComboBox *b, const State &st, const QString &first)
+{
+    const QString had = b->currentData().toString(); const QSignalBlocker block(b);
+    b->clear(); b->addItem(first, "");
+    if (st.demo) for (int i : {1, 0}) b->addItem(i ? L("Demo, after the change", "Demo, nach der Änderung") : L("Demo, before the change", "Demo, vor der Änderung"), QString("demo:%1").arg(i));
+    else for (const QFileInfo &f : QDir(Recorder::folder()).entryInfoList({"*.csv"}, QDir::Files, QDir::Name | QDir::Reversed).mid(0, 100)) {
+        const QDateTime d = QDateTime::fromString(f.completeBaseName(), "yyyy-MM-dd_HH-mm-ss");
+        b->addItem(d.isValid() ? uiLocale().toString(d, "ddd dd.MM.yyyy  HH:mm") : f.completeBaseName(), f.filePath());
+    }
+    b->setCurrentIndex(std::max(0, b->findData(had)));
+}
+static bool openRun(const QString &id, Run &out)
+{
+    out = {};
+    if (id.startsWith("demo:")) { demoRun(id.mid(5).toInt(), out.h); return true; }
+    QApplication::setOverrideCursor(Qt::WaitCursor); const bool good = loadRun(id, out); QApplication::restoreOverrideCursor();
+    return good;
+}
+static QString fpsText(double v) { return ok(v) ? num(v, v < 100 ? 1 : 0) + " fps" : num(v); }
+static QString msText(double v) { return ok(v) ? num(v) + " ms" : num(v); }
+
+// ------------------------------------------------------------------ stutter
+class FpsPage : public Page {
+public:
+    explicit FpsPage(State &s) : Page(s)
+    {
+        auto *v = column(this);
+        auto *h = new QHBoxLayout; h->setSpacing(10); src = new QComboBox; src->setMinimumWidth(250); src->setAccessibleName(L("Which session", "Welche Runde")); h->addWidget(src); note = new QLabel; note->setObjectName("dim"); note->setWordWrap(true); h->addWidget(note, 1); v->addLayout(h);
+        connect(src, &QComboBox::currentIndexChanged, this, [this] { choose(); });
+        auto *c = new Card; c->box->addWidget(sum = new Facts(3)); v->addWidget(c);
+        v->addWidget(gf = new Graph(L("Frame rate", "Bildrate"), &st.hist, {{"frames.fps", "", theme::blue, true}}, fpsText));
+        v->addWidget(gw = new Graph(L("Longest frame per measurement", "Längstes Bild je Messung"), &st.hist, {{"frames.worst", "", theme::orange}}, msText));
+        auto *l = new QLabel(L("When it stuttered, and what else happened at that moment", "Wann es ruckelte und was in dem Moment sonst los war")); l->setObjectName("h2"); v->addWidget(l);
+        t = table({L("At the same time", "Gleichzeitig"), L("Time", "Uhrzeit"), L("Lasted", "Dauer"), L("Frame rate", "Bildrate"), L("Usual", "Sonst"), L("Longest frame", "Längstes Bild")});
+        for (int i = 1; i < 6; i++) t->setColumnWidth(i, 105);
+        v->addWidget(t);
+        auto *hint = new QLabel(L("Happening at the same time is a clue, not proof.", "Gleichzeitig heißt: ein Hinweis, kein Beweis.")); hint->setObjectName("dim"); v->addWidget(hint);
+
+        auto *how = new Card(L("How the frame rate gets in here", "So kommt die Bildrate hier rein"));
+        auto *x = new QLabel(L("PengVIn is recognised by itself; it reports an average about every five seconds. For Steam games, copy the launch option and paste it in Steam under Properties → Launch Options. MangoHud then writes every frame to a file, without showing anything on screen. With frame generation MangoHud may count the generated frames as well.",
+                              "PengVIn wird von selbst erkannt und meldet etwa alle fünf Sekunden einen Mittelwert. Bei Steam-Spielen kopierst du die Startoption und fügst sie in Steam unter Eigenschaften → Startoptionen ein. MangoHud schreibt dann jedes Bild in eine Datei, ohne etwas im Spiel einzublenden. Mit Frame Generation zählt MangoHud die erzeugten Bilder unter Umständen mit."));
+        x->setWordWrap(true); how->box->addWidget(x);
+        auto *b = new QPushButton(L("Copy launch option", "Startoption kopieren")); auto *o = new QPushButton(L("Open folder", "Ordner öffnen"));
+        connect(b, &QPushButton::clicked, this, [b] { QDir().mkpath(FrameReader::folder()); QApplication::clipboard()->setText(FrameReader::launchOption()); b->setText(L("Copied", "Kopiert")); QTimer::singleShot(2000, b, [b] { b->setText(L("Copy launch option", "Startoption kopieren")); }); });
+        connect(o, &QPushButton::clicked, this, [] { QDir().mkpath(FrameReader::folder()); QDesktopServices::openUrl(QUrl::fromLocalFile(FrameReader::folder())); });
+        used = new QLabel; used->setObjectName("dim");
+        auto *hb = new QHBoxLayout; hb->setSpacing(10); hb->addWidget(b); hb->addWidget(o); hb->addWidget(used, 1); how->box->addLayout(hb);
+        auto *au = new QCheckBox(L("Record by itself while a game reports its frame rate", "Von selbst aufzeichnen, solange ein Spiel seine Bildrate meldet")); au->setChecked(st.cfg->value("rec/auto", false).toBool());
+        connect(au, &QCheckBox::toggled, this, [this](bool on) { st.cfg->setValue("rec/auto", on); }); how->box->addWidget(au);
+        v->addWidget(how); v->addStretch();
+    }
+    void refresh() override
+    {
+        if (st.demo && src->count() == 0) fillRuns(src, st, liveName());
+        if (!isLive()) return;
+        const auto &tm = st.hist.times();
+        if (!clock.isValid() || clock.elapsed() > 5000 || tm.size() < 20) { clock.start(); fill(st.hist); }
+        const Frames &f = st.snap->frames;
+        note->setText(f.source.isEmpty() ? L("No running game reports its frame rate.", "Gerade meldet kein Spiel seine Bildrate.") : L("%1, frame rate from %2", "%1, Bildrate von %2").arg(f.game, f.source));
+    }
+protected:
+    void showEvent(QShowEvent *e) override
+    {
+        Page::showEvent(e); fillRuns(src, st, liveName());
+        double size = 0; for (const QFileInfo &f : QDir(FrameReader::folder()).entryInfoList(QDir::Files)) size += f.size();
+        used->setText(size > 0 ? L("MangoHud files: %1", "MangoHud-Dateien: %1").arg(bytes(size)) : QString());
+        clock.invalidate();
+    }
+private:
+    static QString liveName() { return L("Now (up to one hour back)", "Jetzt (bis eine Stunde zurück)"); }
+    bool isLive() const { return src->currentData().toString().isEmpty(); }
+    void choose()
+    {
+        const bool now = isLive();
+        if (!now && !openRun(src->currentData().toString(), run)) { note->setText(L("This recording cannot be read.", "Diese Aufzeichnung ist nicht lesbar.")); run = {}; }
+        else if (!now) note->setText(ok(rangeOf(run.h, "frames.fps").avg) ? QString() : L("This recording has no frame rate.", "In dieser Aufzeichnung steckt keine Bildrate."));
+        for (Graph *g : {gf, gw}) { g->setHistory(now ? &st.hist : &run.h); g->setWhole(!now); }
+        clock.invalidate();
+        if (now) { if (st.snap) refresh(); } else fill(run.h);
+    }
+    void fill(const History &h)
+    {
+        const RunReport r = examine(h);
+        sum->set(L("Average", "Mittel"), fpsText(r.avg)); sum->set(L("Weakest 1 % of the time", "Schwächstes 1 % der Zeit"), fpsText(r.low)); sum->set(L("Lowest", "Tiefster Wert"), fpsText(r.min));
+        sum->set(L("Longest frame", "Längstes Bild"), msText(r.worst)); sum->set(L("Stutters", "Ruckler"), ok(r.avg) ? num(r.dips.size()) + (ok(r.dipsPerHour()) ? L("  (%1 per hour)", "  (%1 pro Stunde)").arg(num(r.dipsPerHour())) : QString()) : num(NaN)); sum->set(L("Evaluated", "Ausgewertet"), ok(r.avg) ? duration(qint64(r.minutes * 60)) : num(NaN));
+        gw->setVisible(ok(r.worst));
+        int n = 0;
+        for (int i = r.dips.size() - 1; i >= 0 && n < 200; i--) {
+            const Dip &d = r.dips[i];
+            row(t, n++, {d.causes.isEmpty() ? L("nothing noticeable measured", "nichts Auffälliges gemessen") : d.causes.join(", "), uiLocale().toString(QDateTime::fromMSecsSinceEpoch(d.ms), "HH:mm:ss"), num(d.seconds) + " s", fpsText(d.fps), fpsText(d.usual), msText(d.worst)});
+            t->item(n - 1, 0)->setToolTip(d.causes.join("\n"));
+        }
+        if (!n) row(t, n++, {ok(r.avg) ? L("No stutter found", "Keine Ruckler gefunden") : L("No frame rate yet", "Noch keine Bildrate"), "", "", "", "", ""});
+        t->setRowCount(n);
+    }
+    QComboBox *src; QLabel *note, *used; Facts *sum; Graph *gf, *gw; QTableWidget *t; Run run; QElapsedTimer clock;
+};
+
+// ------------------------------------------------------------------ recording and comparison
 class RecPage : public Page {
 public:
     explicit RecPage(State &s) : Page(s)
     {
         auto *v = column(this);
-        auto *l = new QLabel(L("Record a gaming session and see afterwards what was at its limit. Every measurement goes into a CSV file you can open in any spreadsheet.", "Nimm eine Spielrunde auf und sieh danach, was am Limit war. Jede Messung landet in einer CSV-Datei, die jede Tabellenkalkulation öffnet."));
+        auto *l = new QLabel(L("Record a gaming session and see afterwards what was at its limit. Pick two recordings to see whether a change really helped.", "Nimm eine Spielrunde auf und sieh danach, was am Limit war. Wähl zwei Aufzeichnungen, um zu sehen, ob eine Änderung wirklich etwas gebracht hat."));
         l->setObjectName("dim"); l->setWordWrap(true); v->addWidget(l);
         auto *h = new QHBoxLayout; h->setSpacing(10);
         btn = new QPushButton; btn->setObjectName("primary"); auto *dir = new QPushButton(L("Open folder", "Ordner öffnen")); text = new QLabel; text->setTextInteractionFlags(Qt::TextSelectableByMouse); text->setWordWrap(true);
         h->addWidget(btn); h->addWidget(dir); h->addWidget(text, 1); v->addLayout(h);
-        v->addWidget(t = table({L("Measurement", "Messwert"), L("Lowest", "Tiefster"), L("Average", "Mittel"), L("Highest", "Höchster")}), 1);
-        connect(btn, &QPushButton::clicked, this, [this] { if (st.rec.active()) st.rec.stop(); else if (!st.snap || !st.rec.start(*st.snap)) { text->setText(L("The file could not be created.", "Die Datei konnte nicht angelegt werden.")); return; } refresh(); });
+        auto *p = new QHBoxLayout; p->setSpacing(10); a = new QComboBox; b = new QComboBox; for (QComboBox *x : {a, b}) x->setMinimumWidth(250);
+        a->setAccessibleName(L("Recording A", "Aufzeichnung A")); b->setAccessibleName(L("Recording B", "Aufzeichnung B"));
+        p->addWidget(new QLabel("A")); p->addWidget(a); p->addSpacing(12); p->addWidget(new QLabel("B")); p->addWidget(b); p->addStretch(); v->addLayout(p);
+        v->addWidget(g = new Graph(L("Frame rate over the session", "Bildrate im Lauf der Runde"), &both, {{"a", "A", theme::blue, true}, {"b", "B", theme::orange, true}}, fpsText)); g->setWhole(true); g->hide();
+        v->addWidget(t = table({"", "", "", ""}), 1);
+        connect(btn, &QPushButton::clicked, this, [this] {
+            if (st.rec.active()) st.rec.stop();
+            else if (!st.snap || !st.rec.start(*st.snap)) { text->setText(L("The file could not be created.", "Die Datei konnte nicht angelegt werden.")); return; }
+            lists(); a->setCurrentIndex(0); b->setCurrentIndex(0); choose(); refresh();
+        });
         connect(dir, &QPushButton::clicked, this, [] { QDir().mkpath(Recorder::folder()); QDesktopServices::openUrl(QUrl::fromLocalFile(Recorder::folder())); });
+        for (QComboBox *x : {a, b}) connect(x, &QComboBox::currentIndexChanged, this, [this] { choose(); });
     }
     void refresh() override
     {
         btn->setText(st.rec.active() ? L("Stop recording", "Aufzeichnung beenden") : L("Start recording", "Aufzeichnung starten"));
         text->setText(st.rec.active() ? L("Recording for %1", "Läuft seit %1").arg(duration(st.rec.seconds())) : st.rec.path().isEmpty() ? L("Not recording.", "Keine Aufzeichnung.") : L("Saved: %1", "Gespeichert: %1").arg(st.rec.path()));
-        const Gpu *g = st.snap->gpu(); const QString k = g ? g->card + "." : "-";
-        struct M { QString key, name; Fmt f; };
-        int r = 0;
-        for (const M &m : {M{"cpu.usage", L("CPU usage", "CPU-Auslastung"), pct0}, M{"cpu.topcore", L("Busiest core", "Stärkster Kern"), pct0}, M{"cpu.temp", L("CPU temperature", "CPU-Temperatur"), degC}, M{"cpu.mhz", L("CPU clock", "CPU-Takt"), mhz},
-                           M{k + "usage", L("GPU usage", "GPU-Auslastung"), pct0}, M{k + "junction", L("GPU hotspot", "GPU-Hotspot"), degC}, M{k + "memtemp", L("Video memory temperature", "Grafikspeicher-Temperatur"), degC}, M{k + "sclk", L("GPU clock", "GPU-Takt"), mhz}, M{k + "watts", L("GPU power", "GPU-Verbrauch"), watt},
-                           M{k + "vram", L("Video memory", "Grafikspeicher"), bytes}, M{"ram.used", "RAM", bytes}, M{"swap.used", "Swap", bytes}, M{"disk.read", L("Drives read", "Laufwerke lesen"), rate}, M{"disk.write", L("Drives write", "Laufwerke schreiben"), rate}, M{"net.rx", L("Network received", "Netzwerk empfangen"), rate}, M{"net.tx", L("Network sent", "Netzwerk gesendet"), rate}}) {
-            const auto s = st.rec.stats().value(m.key);
-            row(t, r++, {m.name, m.f(s.min), m.f(s.avg()), m.f(s.max)});
-        }
+        if (st.demo && a->count() == 0) { lists(); a->setCurrentIndex(2); b->setCurrentIndex(1); }
+        if (idA().isEmpty()) fill();
     }
+protected:
+    void showEvent(QShowEvent *e) override { Page::showEvent(e); if (!st.demo) { lists(); choose(); } }
 private:
-    QPushButton *btn; QLabel *text; QTableWidget *t;
+    struct M { QString key, name; Fmt f; int better; };   // better: 1 higher, -1 lower, 0 neither
+    QString idA() const { return a->currentData().toString(); }
+    QString idB() const { return b->currentData().toString(); }
+    void lists() { fillRuns(a, st, L("Current recording", "Aktuelle Aufzeichnung")); fillRuns(b, st, L("Do not compare", "Nicht vergleichen")); }
+    void choose()
+    {
+        b->setEnabled(!idA().isEmpty());
+        for (auto [box, run, was, rep] : {std::tuple{a, &ra, &wasA, &repA}, std::tuple{b, &rb, &wasB, &repB}}) {
+            const QString id = box->currentData().toString();
+            if (id == *was) continue;
+            *was = id; *run = {}; *rep = {};
+            if (!id.isEmpty()) { if (openRun(id, *run)) *rep = examine(run->h); else text->setText(L("This recording cannot be read.", "Diese Aufzeichnung ist nicht lesbar.")); }
+        }
+        overlay(ra.h, comparing() ? rb.h : History(), "frames.fps", both);
+        g->setVisible(!idA().isEmpty() && (ok(repA.avg) || (comparing() && ok(repB.avg)))); g->update();
+        fill();
+    }
+    bool comparing() const { return !idA().isEmpty() && !idB().isEmpty(); }
+    void fill()
+    {
+        const bool cmp = comparing(), file = !idA().isEmpty();
+        t->setHorizontalHeaderLabels(cmp ? QStringList{L("Average of", "Mittelwerte"), "A", "B", L("B against A", "B gegen A")} : QStringList{L("Measurement", "Messwert"), L("Lowest", "Tiefster"), L("Average", "Mittel"), L("Highest", "Höchster")});
+        t->setColumnWidth(3, cmp ? 190 : 135);
+        int r = 0;
+        auto diff = [&](const QString &name, double x, double y, Fmt f, int better) {
+            QString d = num(NaN); QColor c = theme::dim;
+            if (ok(x) && ok(y) && std::abs(x) > 1e-9) {
+                const double q = (y - x) / std::abs(x) * 100;
+                d = (q > 0 ? "+" : "") + num(q, 1) + " %";
+                if (better && std::abs(q) < 3) d += L("  about equal", "  etwa gleich");
+                else if (better) { const bool good = q * better > 0; d += good ? L("  better", "  besser") : L("  worse", "  schlechter"); c = good ? QColor("#4cc764") : QColor("#f08a8b"); }
+            }
+            row(t, r++, {name, f(x), f(y), d}); t->item(r - 1, 3)->setForeground(c);
+        };
+        if (cmp) {
+            diff(L("Frame rate", "Bildrate"), repA.avg, repB.avg, fpsText, 1);
+            diff(L("Frame rate, weakest 1 % of the time", "Bildrate, schwächstes 1 % der Zeit"), repA.low, repB.low, fpsText, 1);
+            diff(L("Stutters per hour", "Ruckler pro Stunde"), repA.dipsPerHour(), repB.dipsPerHour(), one, -1);
+            diff(L("Length in minutes", "Länge in Minuten"), minutes(ra.h), minutes(rb.h), one, 0);
+        }
+        const Gpu *gp = st.snap ? st.snap->gpu() : nullptr;
+        const QString ka = file ? mainGpu(ra.h) : gp ? gp->card + "." : "-", kb = cmp ? mainGpu(rb.h) : ka;
+        for (const M &m : {M{"frames.fps", L("Frame rate", "Bildrate"), fpsText, 1}, M{"cpu.usage", L("CPU usage", "CPU-Auslastung"), pct0, 0}, M{"cpu.topcore", L("Busiest core", "Stärkster Kern"), pct0, 0}, M{"cpu.temp", L("CPU temperature", "CPU-Temperatur"), degC, -1}, M{"cpu.mhz", L("CPU clock", "CPU-Takt"), mhz, 0},
+                           M{"G.usage", L("GPU usage", "GPU-Auslastung"), pct0, 0}, M{"G.junction", L("GPU hotspot", "GPU-Hotspot"), degC, -1}, M{"G.memtemp", L("Video memory temperature", "Grafikspeicher-Temperatur"), degC, -1}, M{"G.sclk", L("GPU clock", "GPU-Takt"), mhz, 0}, M{"G.watts", L("GPU power", "GPU-Verbrauch"), watt, -1},
+                           M{"G.vram", L("Video memory", "Grafikspeicher"), bytes, 0}, M{"ram.used", "RAM", bytes, 0}, M{"swap.used", "Swap", bytes, 0}, M{"disk.read", L("Drives read", "Laufwerke lesen"), rate, 0}, M{"disk.write", L("Drives write", "Laufwerke schreiben"), rate, 0}, M{"net.rx", L("Network received", "Netzwerk empfangen"), rate, 0}, M{"net.tx", L("Network sent", "Netzwerk gesendet"), rate, 0}}) {
+            auto key = [&](const QString &k) { return m.key.startsWith("G.") ? k + m.key.mid(2) : m.key; };
+            if (cmp) { if (m.key != "frames.fps") diff(m.name, rangeOf(ra.h, key(ka)).avg, rangeOf(rb.h, key(kb)).avg, m.f, m.better); continue; }
+            Range x;
+            if (file) x = rangeOf(ra.h, key(ka)); else { const auto s = st.rec.stats().value(key(ka)); x = {s.min, s.avg(), s.max}; }
+            row(t, r++, {m.name, m.f(x.min), m.f(x.avg), m.f(x.max)}); t->item(r - 1, 3)->setForeground(theme::text);
+        }
+        t->setRowCount(r);
+    }
+    static QString one(double v) { return num(v, 1); }
+    static double minutes(const History &h) { return h.times().size() > 1 ? (h.times().last() - h.times().first()) / 60000.0 : NaN; }
+    QPushButton *btn; QLabel *text; QComboBox *a, *b; Graph *g; QTableWidget *t; Run ra, rb; RunReport repA, repB; QString wasA, wasB; History both;
+};
+
+// ------------------------------------------------------------------ crashes
+class CrashPage : public Page {
+public:
+    explicit CrashPage(State &s) : Page(s)
+    {
+        auto *v = column(this);
+        auto *l = new QLabel(L("Looks through the system journal every two minutes for hangs, hardware errors and crashed programs, and keeps what it finds. SteamOS itself often forgets this within hours.", "Sucht alle zwei Minuten im Systemprotokoll nach Hängern, Hardware-Fehlern und abgestürzten Programmen und merkt sich die Funde. SteamOS selbst vergisst sie oft nach Stunden."));
+        l->setObjectName("dim"); l->setWordWrap(true); v->addWidget(l);
+        v->addWidget(ins = new InsightList);
+        t = table({L("What", "Was"), L("When", "Wann"), L("Messages", "Meldungen")}); t->setColumnWidth(1, 190); t->setSelectionMode(QAbstractItemView::SingleSelection); t->setSelectionBehavior(QAbstractItemView::SelectRows); t->setFocusPolicy(Qt::StrongFocus); v->addWidget(t);
+        connect(t, &QTableWidget::currentCellChanged, this, [this] { detail(); });
+        card = new Card; card->box->addWidget(head = new QLabel); head->setWordWrap(true); head->setTextFormat(Qt::RichText);
+        card->box->addWidget(facts = new Facts(3)); card->box->addWidget(lines = new QLabel); lines->setObjectName("dim"); lines->setWordWrap(true); lines->setTextFormat(Qt::PlainText); lines->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        auto *copy = new QPushButton(L("Copy", "Kopieren")); connect(copy, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(plain); }); card->box->addWidget(copy, 0, Qt::AlignLeft); v->addWidget(card);
+        auto *box = new QCheckBox(L("Write the latest readings to disk every five seconds, so that they survive a hard crash (at most 2 MB)", "Letzte Messwerte alle fünf Sekunden auf die Platte schreiben, damit sie einen harten Absturz überstehen (höchstens 2 MB)")); box->setChecked(st.cfg->value("crash/box", true).toBool());
+        connect(box, &QCheckBox::toggled, this, [this](bool on) { st.cfg->setValue("crash/box", on); }); v->addWidget(box);
+        auto *n = new QLabel(L("This only works while the monitor is running, for example in the tray.", "Das klappt nur, solange der Monitor läuft, zum Beispiel in der Taskleiste.")); n->setObjectName("dim"); n->setWordWrap(true); v->addWidget(n);
+        auto *del = new QPushButton(L("Clear list", "Liste leeren")); connect(del, &QPushButton::clicked, this, [this] { if (QMessageBox::question(this, L("Clear list", "Liste leeren"), L("Remove all finds from this list? The system journal stays as it is.", "Alle Funde aus dieser Liste entfernen? Das Systemprotokoll bleibt, wie es ist.")) == QMessageBox::Yes) st.crash->forget(); }); v->addWidget(del, 0, Qt::AlignLeft);
+        v->addStretch();
+        connect(st.crash, &CrashWatch::changed, this, [this] { list(); });
+        list();
+    }
+    void refresh() override {}
+private:
+    void list()
+    {
+        auto x = st.crash->verdict(14);
+        if (!st.crash->error().isEmpty()) x.prepend({Insight::Warn, L("The system journal cannot be read", "Das Systemprotokoll ist nicht lesbar"), st.crash->error()});
+        else if (x.isEmpty()) x.append({Insight::Good, L("No hangs or hardware errors found", "Keine Hänger oder Hardware-Fehler gefunden"), L("In the last 14 days, as far as the journal reaches back.", "In den letzten 14 Tagen, soweit das Protokoll zurückreicht.")});
+        ins->set(x);
+        const auto &e = st.crash->events(); const int n = int(e.size());
+        for (int i = 0; i < n; i++) { const Event &c = e[n - 1 - i]; row(t, i, {c.title(), uiLocale().toString(QDateTime::fromMSecsSinceEpoch(c.ms), "ddd dd.MM.yyyy  HH:mm"), num(c.count)}); }
+        t->setRowCount(n);
+        if (n && t->currentRow() < 0) t->setCurrentCell(0, 0);
+        detail();
+    }
+    void detail()
+    {
+        const auto &e = st.crash->events(); const int i = int(e.size()) - 1 - t->currentRow();
+        const bool on = t->currentRow() >= 0 && i >= 0 && i < e.size(); card->setVisible(on);
+        if (!on) return;
+        const Event &c = e[i]; const QJsonObject &b = c.before;
+        head->setText(QString("<b>%1</b><br><span style='color:#a0a6b1'>%2</span>").arg(c.title().toHtmlEscaped(), c.advice().toHtmlEscaped()));
+        auto val = [&](const char *k) { return b.contains(k) ? b[k].toDouble() : NaN; };
+        const QVector<QPair<QString, QString>> f{{L("Shortly before", "Kurz davor"), b.isEmpty() ? L("no readings", "keine Messwerte") : L("%1 s earlier", "%1 s vorher").arg((c.ms - qint64(b["ms"].toDouble(double(c.ms)))) / 1000)}, {L("Program", "Programm"), b["program"].toString()}, {L("Frame rate", "Bildrate"), fpsText(val("fps"))},
+            {L("CPU", "CPU"), pct(val("cpu")) + "  " + degC(val("cpu_temp"))}, {"GPU", pct(val("gpu")) + "  " + degC(val("hotspot"))}, {L("GPU power", "GPU-Verbrauch"), watt(val("watts"))}, {"RAM", pct(val("ram"))}, {L("Video memory", "Grafikspeicher"), pct(val("vram")) + "  " + degC(val("vram_temp"))}, {"Signal", c.signal}};
+        plain = c.title() + "\n" + uiLocale().toString(QDateTime::fromMSecsSinceEpoch(c.ms), QLocale::ShortFormat) + "\n";
+        for (const auto &x : f) { facts->set(x.first, x.second); if (!x.second.isEmpty()) plain += x.first + ": " + x.second + "\n"; }
+        lines->setText(c.text.join('\n')); plain += c.text.join('\n') + "\n";
+    }
+    InsightList *ins; QTableWidget *t; Card *card; QLabel *head, *lines; Facts *facts; QString plain;
 };
 
 class CtlPage : public Page {
@@ -675,3 +892,4 @@ Page *makeOverview(State &s) { return new Overview(s); } Page *makeCpu(State &s)
 Page *makeRam(State &s) { return new RamPage(s); } Page *makeDisks(State &s) { return new DiskPage(s); } Page *makeNet(State &s) { return new NetPage(s); }
 Page *makeProcs(State &s) { return new ProcPage(s); } Page *makeSensors(State &s) { return new SensorPage(s); } Page *makeControl(State &s) { return new CtlPage(s); }
 Page *makeRec(State &s) { return new RecPage(s); } Page *makeSystem(State &s) { return new SysPage(s); } Page *makeSettings(State &s) { return new SettingsPage(s); }
+Page *makeFps(State &s) { return new FpsPage(s); } Page *makeCrash(State &s) { return new CrashPage(s); }

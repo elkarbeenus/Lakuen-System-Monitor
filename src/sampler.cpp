@@ -655,6 +655,7 @@ Snapshot Reader::sample(bool withProcs)
     const double dt = std::max(0.05, m_clock.restart() / 1000.0);
     cpu(s, dt); gpus(s); memory(s, dt); disks(s, dt); nets(s, dt); sensors(s); battery(s);
     if (withProcs) procs(s);
+    s.frames = m_frames.poll(s.ms);
     s.cpu.procs = m_prevProc.size();
     s.uptime = qint64(fields(rd(QString("/proc/uptime"))).value(0).toDouble());
     m_first = false;

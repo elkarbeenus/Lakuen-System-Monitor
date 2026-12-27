@@ -20,9 +20,12 @@ QPixmap icon(const QString &name, const QColor &c, int px, qreal dpr);
 class Graph : public QWidget {
     Q_OBJECT
 public:
-    struct Line { QString key, name; QColor color; };
+    struct Line { QString key, name; QColor color; bool low = false; };   // low: keep dips instead of peaks when points are thinned out
     Graph(const QString &title, const History *h, QVector<Line> lines, Fmt fmt, double fixedMax = 0, QWidget *parent = nullptr);
     void setMax(double m) { m_max = m; }
+    void setWhole(bool on) { m_whole = on; update(); }     // the whole recording instead of the latest minutes
+    void setHistory(const History *h) { m_h = h; update(); }
+    int span() const;
     static int windowSeconds;                             // shared by all charts
     QSize sizeHint() const override { return {360, 190}; }
     QSize minimumSizeHint() const override { return {220, 170}; }
@@ -31,7 +34,7 @@ protected:
     void mouseMoveEvent(QMouseEvent *e) override { m_mouse = e->position().x(); update(); }
     void leaveEvent(QEvent *) override { m_mouse = -1; update(); }
 private:
-    QString m_title; const History *m_h; QVector<Line> m_lines; Fmt m_fmt; double m_max; double m_mouse = -1;
+    QString m_title; const History *m_h; QVector<Line> m_lines; Fmt m_fmt; double m_max; double m_mouse = -1; bool m_whole = false;
 };
 
 // Big number with a small curve; click opens the page behind it.

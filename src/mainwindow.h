@@ -1,5 +1,6 @@
 #pragma once
 #include "control.h"
+#include "events.h"
 #include "recorder.h"
 #include "sampler.h"
 #include "updater.h"
@@ -18,6 +19,8 @@ struct State {                                           // what every page may 
     Recorder rec;
     QSettings *cfg = nullptr;
     Updater *upd = nullptr;
+    CrashWatch *crash = nullptr;
+    bool demo = false;
 };
 
 class Page : public QWidget {
@@ -54,6 +57,7 @@ private:
     void add(const QString &id, const QString &title, const QString &ic, Page *p, bool scroll = true);
     void onSample(Snap s);
     void alerts();
+    void autoRecord();
     void updateBanner();
     void visibility();
     State st;
@@ -69,9 +73,11 @@ private:
     QFrame *m_banner; QLabel *m_bannerText; QPushButton *m_bannerBtn;
     QSystemTrayIcon *m_tray = nullptr;
     QHash<QString, qint64> m_alerted; QHash<QString, int> m_hotFor;
-    bool m_demo, m_quit = false;
+    qint64 m_lastFrame = 0;
+    bool m_demo, m_quit = false, m_auto = false;
 };
 
 Page *makeOverview(State &); Page *makeCpu(State &); Page *makeGpu(State &); Page *makeRam(State &);
 Page *makeDisks(State &); Page *makeNet(State &); Page *makeProcs(State &); Page *makeSensors(State &);
 Page *makeControl(State &); Page *makeRec(State &); Page *makeSystem(State &); Page *makeSettings(State &);
+Page *makeFps(State &); Page *makeCrash(State &);

@@ -1,5 +1,5 @@
 #pragma once
-#include "types.h"
+#include "frames.h"
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
@@ -57,10 +57,9 @@ private:
     QHash<QString, QString> m_ips;
     QElapsedTimer m_clock, m_procClock;
     int m_n = 0;
+    FrameReader m_frames;
     bool m_first = true, m_firstProc = true;
 };
-
-Snapshot demoSnapshot(qint64 ms);      // invented data for screenshots
 
 class Sampler : public QObject {
     Q_OBJECT
