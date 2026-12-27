@@ -1,7 +1,7 @@
 name: Build
 on:
   push:
-    branches: [main, v1.1]
+    branches: [main]
     tags: ['v*']
     paths-ignore: ['docs/**']
   workflow_dispatch:

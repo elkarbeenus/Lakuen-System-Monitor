@@ -33,6 +33,7 @@ public:
     static QString folder();
     static std::optional<Event> parse(const QJsonObject &journalEntry);
     static bool cleanEnd(const QByteArray &lastLines);    // did the last boot end with a shutdown?
+    void load();                                          // what was collected earlier
     void start();                                         // look now and every two minutes
     void take(const QByteArray &journalJson);
     void takeLastBoot(const QByteArray &journalJson);
@@ -49,6 +50,6 @@ signals:
 private:
     void look();
     void lastBoot();
-    void load(); void save() const;
+    void save() const;
     QString m_dir, m_error; QVector<Event> m_events; qint64 m_us = 0; QString m_boot; bool m_busy = false, m_live = false;
 };

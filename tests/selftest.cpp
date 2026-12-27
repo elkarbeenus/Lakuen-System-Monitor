@@ -121,6 +121,8 @@ int main(int c, char **v)
         CHECK(w.events().size() == 1 && w.events()[0].count == 2 && w.events()[0].before["program"].toString() == "Game2" && w.verdict(1).size() == 1);
         w.takeLastBoot(entry(now - 5000, "nothing special")); CHECK(w.events().size() == 2 && w.events()[0].kind == Event::PowerLoss);
         w.takeLastBoot(entry(now - 500000, "Journal stopped")); w.takeLastBoot(""); CHECK(w.events().size() == 2);
+        CrashWatch again(cd.path()); int told = 0; QObject::connect(&again, &CrashWatch::changed, [&] { told++; }); again.load();
+        CHECK(told == 1 && again.events().size() == 2 && again.events()[1].text.size() == 2);
         const Event back = Event::from(w.events()[1].json()); CHECK(back.ms == now && back.kind == Event::Gpu && back.text.size() == 2);
     }
 

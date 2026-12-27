@@ -223,6 +223,7 @@ void CrashWatch::load()
     m_us = o["until_us"].toString().toLongLong(); m_boot = o["boot"].toString();
     m_events.clear();
     for (const auto &x : o["events"].toArray()) m_events.append(Event::from(x.toObject()));
+    emit changed();
 }
 void CrashWatch::save() const
 {

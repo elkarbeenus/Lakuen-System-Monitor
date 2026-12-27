@@ -537,11 +537,11 @@ public:
         auto *c = new Card; c->box->addWidget(sum = new Facts(3)); v->addWidget(c);
         v->addWidget(gf = new Graph(L("Frame rate", "Bildrate"), &st.hist, {{"frames.fps", "", theme::blue, true}}, fpsText));
         v->addWidget(gw = new Graph(L("Longest frame per measurement", "Längstes Bild je Messung"), &st.hist, {{"frames.worst", "", theme::orange}}, msText));
-        auto *l = new QLabel(L("When it stuttered, and what else happened at that moment", "Wann es ruckelte und was in dem Moment sonst los war")); l->setObjectName("h2"); v->addWidget(l);
+        auto *l = what = new QLabel(L("When it stuttered, and what else happened at that moment", "Wann es ruckelte und was in dem Moment sonst los war")); l->setObjectName("h2"); v->addWidget(l);
         t = table({L("At the same time", "Gleichzeitig"), L("Time", "Uhrzeit"), L("Lasted", "Dauer"), L("Frame rate", "Bildrate"), L("Usual", "Sonst"), L("Longest frame", "Längstes Bild")});
         for (int i = 1; i < 6; i++) t->setColumnWidth(i, i == 5 ? 125 : 100);
         v->addWidget(t);
-        auto *hint = new QLabel(L("Happening at the same time is a clue, not proof.", "Gleichzeitig heißt: ein Hinweis, kein Beweis.")); hint->setObjectName("dim"); v->addWidget(hint);
+        hint = new QLabel(L("Happening at the same time is a clue, not proof.", "Gleichzeitig heißt: ein Hinweis, kein Beweis.")); hint->setObjectName("dim"); v->addWidget(hint);
 
         auto *how = new Card(L("How the frame rate gets in here", "So kommt die Bildrate hier rein"));
         auto *x = new QLabel(L("PengVIn is recognised by itself; it reports an average about every five seconds. For Steam games, copy the launch option and paste it in Steam under Properties → Launch Options. MangoHud then writes every frame to a file, without showing anything on screen. With frame generation MangoHud may count the generated frames as well.",
@@ -591,6 +591,7 @@ private:
         sum->set(L("Average", "Mittel"), fpsText(r.avg)); sum->set(L("Weakest 1 % of the time", "Schwächstes 1 % der Zeit"), fpsText(r.low)); sum->set(L("Lowest", "Tiefster Wert"), fpsText(r.min));
         sum->set(L("Longest frame", "Längstes Bild"), msText(r.worst)); sum->set(L("Stutters", "Ruckler"), ok(r.avg) ? num(r.dips.size()) + (ok(r.dipsPerHour()) ? L("  (%1 per hour)", "  (%1 pro Stunde)").arg(num(r.dipsPerHour())) : QString()) : num(NaN)); sum->set(L("Evaluated", "Ausgewertet"), ok(r.avg) ? duration(qint64(r.minutes * 60)) : num(NaN));
         gw->setVisible(ok(r.worst));
+        for (QWidget *w : std::initializer_list<QWidget *>{gf, what, t, hint}) w->setVisible(ok(r.avg));   // nothing measured yet: show how to get there instead
         int n = 0;
         for (int i = r.dips.size() - 1; i >= 0 && n < 200; i--) {
             const Dip &d = r.dips[i];
@@ -600,7 +601,7 @@ private:
         if (!n) row(t, n++, {ok(r.avg) ? L("No stutter found", "Keine Ruckler gefunden") : L("No frame rate yet", "Noch keine Bildrate"), "", "", "", "", ""});
         t->setRowCount(n);
     }
-    QComboBox *src; QLabel *note, *used; Facts *sum; Graph *gf, *gw; QTableWidget *t; Run run; QElapsedTimer clock;
+    QComboBox *src; QLabel *note, *used, *what, *hint; Facts *sum; Graph *gf, *gw; QTableWidget *t; Run run; QElapsedTimer clock;
 };
 
 // ------------------------------------------------------------------ recording and comparison
